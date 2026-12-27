@@ -413,6 +413,10 @@ func TestReport(t *testing.T) {
 		{"cancelled", fmt.Errorf("ask: %w", ErrCancelled), 130, ""},
 		{"terminated", ErrTerminated, 143, ""},
 		{"failed", errors.New("no"), 1, "error: no\n"},
+		{"cancelled and cleaned up", errors.Join(ErrCancelled, nil), 130, ""},
+		{"cancelled, then terminated", errors.Join(ErrCancelled, ErrTerminated), 143, ""},
+		{"cancelled, but not cleaned up", errors.Join(ErrCancelled, errors.New("no")), 1, "error: cancelled\nno\n"},
+		{"the same in one sentence", fmt.Errorf("%w (%w)", errors.New("no"), ErrTerminated), 1, "error: no (terminated)\n"},
 	} {
 		p, out, err := plain()
 		if code := p.Report(tt.err); code != tt.code {

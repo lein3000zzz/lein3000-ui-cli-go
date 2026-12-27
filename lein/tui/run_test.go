@@ -5,6 +5,7 @@ package tui
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -19,8 +20,11 @@ import (
 	"github.com/lein3000zzz/lein3000-ui-cli-go/lein"
 )
 
-// leaver quits on q and is interrupted by Ctrl+C.
+// leaver quits on q, is interrupted by Ctrl+C, panics on p, and on x runs a
+// command that needs the terminal.
 type leaver struct{}
+
+type ran struct{ err error }
 
 func (l leaver) Init() tea.Cmd { return nil }
 func (l leaver) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -30,7 +34,17 @@ func (l leaver) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return l, tea.Quit
 		case "ctrl+c":
 			return l, tea.Interrupt
+		case "p":
+			panic("on purpose")
+		case "x":
+			return l, tea.ExecProcess(exec.Command("sh", "-c", "test -t 0 && test -t 1"), func(err error) tea.Msg { return ran{err} })
 		}
+	}
+	if r, ok := msg.(ran); ok {
+		if r.err != nil {
+			return l, tea.Interrupt // Not what the test wants to see.
+		}
+		return l, tea.Quit
 	}
 	return l, nil
 }
@@ -52,6 +66,9 @@ func TestRun(t *testing.T) {
 		{"ctrl+c", keys("\x03"), lein.ErrCancelled},
 		{"SIGINT", kill(syscall.SIGINT), lein.ErrCancelled},
 		{"SIGTERM", kill(syscall.SIGTERM), lein.ErrTerminated},
+		{"SIGHUP", kill(syscall.SIGHUP), input.ErrGone},
+		{"panic", keys("p"), tea.ErrProgramPanic},
+		{"a command in the terminal", keys("x"), nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			outside, inside, err := pty.Open()
@@ -80,7 +97,7 @@ func TestRun(t *testing.T) {
 			}()
 			before, beforeInput := lein.Default(), stdin
 			defer func() { stdin = beforeInput; lein.SetDefault(before) }()
-			stdin = input.Terminal{File: inside}
+			stdin = inside
 			lein.SetDefault(lein.New(lein.WithOutputs(inside, inside), lein.WithEnv([]string{"TERM=xterm-256color"})))
 
 			result := make(chan error, 1)

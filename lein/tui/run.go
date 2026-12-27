@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,7 +20,7 @@ var ErrNoTerminal = errors.New("a full-screen app needs a terminal")
 
 // Tests replace these.
 var (
-	stdin           = input.Terminal{File: os.Stdin}
+	stdin           = os.Stdin // As it is, so that tea.ExecProcess can hand it on.
 	inputIsTerminal = func(env []string) bool { return look.IsTerminal(stdin, env) }
 )
 
@@ -34,35 +35,42 @@ func Run(app tea.Model, options ...tea.ProgramOption) (tea.Model, error) {
 	if !s.FullTerminal || !inputIsTerminal(s.Env) {
 		return app, ErrNoTerminal
 	}
-	options = append(append(Options(), tea.WithInput(stdin), tea.WithoutSignalHandler()), options...)
-	program := tea.NewProgram(app, options...)
+	program := tea.NewProgram(app, append(append(Options(), tea.WithInput(stdin)), options...)...)
 
-	// Bubble Tea takes SIGTERM for an ordinary quit, so signals are handled here.
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	stop, stopped := make(chan struct{}), make(chan error, 1)
+	// Bubble Tea ends the app on SIGTERM as on any other quit, so remember it.
+	terminated := make(chan os.Signal, 1)
+	signal.Notify(terminated, syscall.SIGTERM)
+	defer signal.Stop(terminated)
+
+	// It doesn't notice that the terminal is gone, and would wait for keys
+	// forever where SIGHUP is ignored, as under nohup.
+	hungUp, done := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(hungUp, syscall.SIGHUP)
+	defer signal.Stop(hungUp)
+	defer close(done)
+	var gone atomic.Bool
 	go func() {
 		select {
-		case s := <-signals:
-			if s == os.Interrupt {
-				stopped <- lein.ErrCancelled
-			} else {
-				stopped <- lein.ErrTerminated
-			}
-			program.Quit()
-		case <-stop:
-			stopped <- nil
+		case <-hungUp:
+			gone.Store(true)
+			program.Kill()
+		case <-done:
 		}
 	}()
 
 	last, err := program.Run()
-	close(stop)
-	if why := <-stopped; why != nil {
-		return last, why
-	}
-	if errors.Is(err, tea.ErrInterrupted) {
+	switch {
+	case gone.Load():
+		return last, input.ErrGone
+	case errors.Is(err, tea.ErrInterrupted):
 		return last, lein.ErrCancelled
+	case err != nil:
+		return last, err
 	}
-	return last, err
+	select {
+	case <-terminated:
+		return last, lein.ErrTerminated
+	default:
+		return last, nil
+	}
 }

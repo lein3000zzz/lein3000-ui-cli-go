@@ -93,7 +93,7 @@ These say how it's going and go to stderr, so `tool > file` only holds the resul
 
 `lein.Strong`, `lein.Dim`, `lein.Accent`, `lein.Chip`, `lein.ChipStrong` and `lein.ChipLive` return text to put inside any of them. No piece adds empty lines around itself. Put a `lein.Println()` where one helps.
 
-The last three stay on screen while work goes on:
+Bars, loading and steps stay on screen while work goes on:
 
 ```go
 bar := lein.Bar("Copying pages", len(pages))
@@ -118,8 +118,8 @@ ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 defer stop()
 // ... work that ends early once ctx is done, and then:
 if ctx.Err() != nil {
-	os.RemoveAll(folder)
-	return lein.ErrCancelled
+	// Joined, so that a failed cleanup is shown too.
+	return errors.Join(lein.ErrCancelled, os.RemoveAll(folder))
 }
 ```
 
