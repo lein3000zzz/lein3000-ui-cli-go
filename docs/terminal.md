@@ -43,6 +43,7 @@ Colour never carries meaning alone. Every example here can be read without it.
 | `•` | A hidden character |
 | `┌` `┘` | The two corners of a box |
 | `─` `│` `├` `└` | Lines of a table or a tree |
+| `━` | The current tab |
 | `↑` `↓` | Arrow keys |
 | `…` | Cut short |
 
@@ -149,7 +150,7 @@ Work with a known size. 20 cells.
 Copying pages  ■■■■■■■■■■■■■■□□□□□□  7 of 10
 ```
 
-Lit cells are the accent, unlit cells and the count are dim. Cells round down, so the last one lights only when everything is done. With nothing to do, 0 of 0, all are lit. A count over the total is shown as it is, with all cells lit. The bar stays on screen when it ends, wherever it got to.
+Lit cells are the accent, unlit cells and the count are dim. Cells round down, so the last one lights only when everything is done. If the cells don't fit, only the label and the count stay. With nothing to do, 0 of 0, all are lit. A count over the total is shown as it is, with all cells lit. The bar stays on screen when it ends, wherever it got to.
 
 Plain output: one line at the start, one when the count moves and 10 seconds have passed since the last, and one at the end unless the last already said it.
 
@@ -282,7 +283,7 @@ Escape and Ctrl+C both cancel, on any keyboard layout. The question shrinks the 
 Which architecture?  cancelled
 ```
 
-Lists start on the first choice unless the tool names another. The arrows go round at both ends. A list taller than the terminal scrolls, and the key hints end with the position: `7 of 40`. On a narrow terminal the hints are cut, not the position.
+Lists start on the first choice unless the tool names another. The arrows go round at both ends. Home, End, Page Up and Page Down work too. A list taller than the terminal scrolls, and the key hints end with the position: `7 of 40`. On a narrow terminal the hints are cut, not the position.
 
 A question too long for one line wraps. What goes after it, such as `[y/N]`, always shows.
 
@@ -346,3 +347,80 @@ One dot for each character. Pasted text loses the line breaks at its end. If it 
 ```text password-answered
 Password?  hidden
 ```
+
+## Full-screen
+
+For an app that takes over the terminal and gives it back unchanged when it ends. The bar and the loading line look as they do when printed.
+
+### Frame
+
+Around every page: a title, a status on the right, and the keys at the bottom.
+
+```text frame
+Projects                                          3 projects
+────────────────────────────────────────────────────────────
+› my-service
+  search
+  billing
+
+
+↑↓ move  enter open  q quit
+```
+
+The title strong. The status, the line and the keys dim. The page between them fills the rest of the terminal, with one empty line above the keys. On a terminal too narrow for title and status, the status goes. On one too short, the title and then the keys stay longest.
+
+### List
+
+As in the frame above. `›` and its line in the accent, everything else as text. The arrows go round at both ends, and Page Up and Page Down stop there. An empty list says so, dim.
+
+```text list-empty
+  Nothing here.
+```
+
+### Table with a current row
+
+```text table-current
+  mode    nDCG@10  MRR@10
+  ───────────────────────
+› hybrid    0.812   0.774
+  dense     0.781   0.741
+  bm25      0.702   0.688
+```
+
+The printed table, moved two columns to the right. The current row is in the accent. The header stays while the rows scroll. With fewer than three lines, only rows show.
+
+### Tabs
+
+```text tabs
+Overview  Steps  Logs
+──────────━━━━━────────────────────────
+```
+
+The current name strong and the line under it heavy, in the accent. The rest dim. The line goes on to the edge. Tab and Shift+Tab switch, and go round. If the names don't fit, the row starts with `…` and as late as it takes to show the current one.
+
+### Dialog
+
+In the middle of the page, instead of what was there.
+
+```text dialog
+┌
+  Delete my-service?
+  This can't be undone.
+
+  › Keep it    Delete
+                         ┘
+```
+
+A box with a strong title. The current choice is in the accent. The first choice is the one that does no harm. If the choices don't fit side by side, they go one under another. If the page is too small, the text is cut with `…` first, and the corners go before its last line does. The current choice always shows.
+
+### Field
+
+```text field
+Name  my-service
+```
+
+The label strong while the field takes keys, dim while it doesn't. An example can stand in the empty field, dim. If the text won't do, the reason goes underneath in the error colour until the next key.
+
+### Long text
+
+Wrapped to the width, and hard if a word is longer than that. A log that grows stays at its end if it was there, also when it still fitted. When the width changes, the same place stays on top. The position goes in the status of the frame, `1-20 of 240`, and only if not everything fits.

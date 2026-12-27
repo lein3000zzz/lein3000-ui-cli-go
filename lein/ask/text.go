@@ -66,7 +66,7 @@ func (q *text) update(msg tea.Msg) (bool, tea.Cmd) {
 			// break that copying a whole line brings along.
 			m.Content = strings.TrimRight(m.Content, "\r\n")
 			if !look.Safe(m.Content) {
-				q.refused = errors.New("The pasted text has a line break, a tab or another hidden character.") //nolint:revive,staticcheck // Shown as a sentence.
+				q.refused = input.Unsafe
 				return false, nil
 			}
 		} else {

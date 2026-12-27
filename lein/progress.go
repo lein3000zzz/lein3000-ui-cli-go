@@ -5,13 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/draw"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
-const (
-	barCells       = 20
-	plainLineEvery = 10 * time.Second
-)
+const plainLineEvery = 10 * time.Second
 
 // Progress is a bar on screen. It is safe for concurrent use.
 type Progress struct {
@@ -88,23 +86,8 @@ func (b *Progress) line() {
 }
 
 func (b *Progress) frame(time.Time, int) []string {
-	lit := barCells
-	if b.done < b.total {
-		// In floats, because a count of bytes times 20 can overflow an int.
-		lit = min(barCells-1, int(float64(b.done)/float64(b.total)*barCells))
-	}
-	t := b.p.err.theme
-	bar := cells(t, lit, barCells) + gap + t.Dim(fmt.Sprintf("%d of %d", b.done, b.total))
 	columns, _ := b.p.err.size()
-	label := look.Cut(b.label, columns-1-look.Width(gap+bar))
-	if label == "" {
-		return []string{bar}
-	}
-	return []string{label + gap + bar}
-}
-
-func cells(t look.Theme, lit, all int) string {
-	return t.Accent(strings.Repeat("■", lit)) + t.Dim(strings.Repeat("□", all-lit))
+	return []string{draw.Bar(b.p.err.theme, b.label, b.done, b.total, columns-1)}
 }
 
 // Waiting is a loading line on screen. It is safe for concurrent use.
@@ -145,7 +128,7 @@ func (w *Waiting) Done() {
 }
 
 func (w *Waiting) frame(now time.Time, _ int) []string {
-	return []string{cells(w.p.err.theme, int(now.Sub(w.start)/frameEvery)%4, 3) + gap + w.text}
+	return []string{draw.Loading(w.p.err.theme, w.text, now.Sub(w.start))}
 }
 
 type stepState int
@@ -252,8 +235,8 @@ func (s *StepList) end() {
 func (s *StepList) frame(now time.Time, rows int) []string {
 	steps := s.steps
 	if rows > 0 && len(steps) > rows {
-		from := min(max(0, s.at-rows/2), len(steps)-rows)
-		steps = steps[from : from+rows]
+		from, to := draw.Window(s.at, len(steps), rows)
+		steps = steps[from:to]
 	}
 	lines := make([]string, len(steps))
 	for i, step := range steps {
@@ -269,7 +252,7 @@ func (s *StepList) line(step step, now time.Time) string {
 	switch step.state {
 	case stepRunning:
 		mark := "◧"
-		if int(now.Sub(s.start)/frameEvery)%2 == 1 {
+		if int(now.Sub(s.start)/draw.FrameEvery)%2 == 1 {
 			mark = "◨"
 		}
 		line = t.Accent(mark) + " " + step.name
@@ -283,7 +266,7 @@ func (s *StepList) line(step step, now time.Time) string {
 		line = t.Dim("□ " + step.name)
 	}
 	if step.detail != "" {
-		line += gap + detail(step.detail)
+		line += draw.Gap + detail(step.detail)
 	}
 	return line
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/draw"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/examples"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
@@ -99,7 +100,7 @@ func TestLoading(t *testing.T) {
 			if cells == "■■□" {
 				equal(t, s.text(), examples.Get(t, "loading"))
 			}
-			tick(frameEvery)
+			tick(draw.FrameEvery)
 		}
 		loading.Done()
 		loading.Done()
@@ -121,7 +122,7 @@ func TestSteps(t *testing.T) {
 		steps.Done("14 files")
 		tick(redrawEvery)
 		equal(t, s.text(), examples.Get(t, "steps"))
-		tick(frameEvery)
+		tick(draw.FrameEvery)
 		equal(t, s.text(), strings.Replace(examples.Get(t, "steps"), "◧", "◨", 1))
 		steps.Stop()
 		equal(t, s.text(), strings.Replace(examples.Get(t, "steps"), "◧", "□", 1))

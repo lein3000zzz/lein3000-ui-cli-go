@@ -29,7 +29,7 @@ func press(m *model, keys string) {
 		if name, rest, ok := strings.Cut(keys, ">"); ok && keys[0] == '<' {
 			key = tea.KeyPressMsg{Code: map[string]rune{
 				"<up": tea.KeyUp, "<down": tea.KeyDown, "<enter": tea.KeyEnter, "<esc": tea.KeyEscape,
-				"<end": tea.KeyEnd, "<home": tea.KeyHome, "<back": tea.KeyBackspace, "<left": tea.KeyLeft,
+				"<end": tea.KeyEnd, "<pgdown": tea.KeyPgDown, "<home": tea.KeyHome, "<back": tea.KeyBackspace, "<left": tea.KeyLeft,
 			}[name]}
 			if name == "<ctrl+c" {
 				key = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
@@ -149,6 +149,7 @@ func TestAnswers(t *testing.T) {
 		{"goes round upwards", newPick(abc, nil, false), "<up><enter>", "c"},
 		{"goes round downwards", newPick(abc, nil, false), "<down><down><down><enter>", "a"},
 		{"end and home", newPick(abc, nil, false), "<end><home><down><enter>", "b"},
+		{"a page down stops at the end", newPick(abc, nil, false), "<down><pgdown><enter>", "c"},
 		{"starts on the chosen one", newPick(abc, []int{9, 2, 1}, false), "<enter>", "c"},
 		{"none of several", newPick(abc, nil, true), "<enter>", "none"},
 		{"some of several", newPick(abc, []int{2, 0}, true), "<enter>", "a, c"},
@@ -234,6 +235,8 @@ func TestLongList(t *testing.T) {
 	equal(t, m.View().Content, "Q?\n› a\n  b\n  c"+keys+"  1 of 10")
 	press(m, "<down><down><down><down>")
 	equal(t, m.View().Content, "Q?\n  d\n› e\n  f"+keys+"  5 of 10")
+	press(m, "<home><pgdown>")
+	equal(t, m.View().Content, "Q?\n  c\n› d\n  e"+keys+"  4 of 10")
 	press(m, "<end>")
 	equal(t, m.View().Content, "Q?\n  h\n  i\n› j"+keys+"  10 of 10")
 }

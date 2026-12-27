@@ -10,6 +10,10 @@ import (
 
 // A Screen is where a printer shows what isn't a result.
 type Screen struct {
+	// Full is the output for full-screen apps, stdout unless a tool changed it.
+	Full      io.Writer
+	FullTheme look.Theme
+
 	W        io.Writer
 	Env      []string
 	Theme    look.Theme

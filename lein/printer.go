@@ -97,7 +97,10 @@ func SetDefault(p *Printer) { standard.Store(p) }
 func init() {
 	bridge.Open = func() bridge.Screen {
 		p := Default()
-		return bridge.Screen{W: p.err.w, Env: p.env, Theme: p.err.theme, Terminal: p.err.terminal, Hold: p.hold}
+		return bridge.Screen{
+			Full: p.out.w, FullTheme: p.out.theme,
+			W: p.err.w, Env: p.env, Theme: p.err.theme, Terminal: p.err.terminal, Hold: p.hold,
+		}
 	}
 }
 

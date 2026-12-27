@@ -2,10 +2,14 @@
 package input
 
 import (
+	"errors"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 )
+
+// Unsafe is why a hidden field refuses some pasted text.
+var Unsafe = errors.New("The pasted text has a line break, a tab or another hidden character.") //nolint:revive,staticcheck // Shown as a sentence.
 
 // New returns a field that is ready to type in and has no look of its own.
 func New() textinput.Model {
