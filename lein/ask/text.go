@@ -44,6 +44,9 @@ func (q *text) update(msg tea.Msg) (bool, tea.Cmd) {
 			_, cmd := q.update(msg)
 			cmds = append(cmds, cmd)
 		}
+		if !q.checking {
+			q.refused = c.refused // The keys were typed before anyone saw why.
+		}
 		return false, tea.Batch(cmds...)
 	}
 	if q.checking {

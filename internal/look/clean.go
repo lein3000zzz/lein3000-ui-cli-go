@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -62,8 +63,12 @@ func clean(s string, keepStyle bool, tab string) string {
 	return paint(b.String(), style{}, colorprofile.TrueColor)
 }
 
-// Safe reports whether cleaning would leave s as it is.
-func Safe(s string) bool { return !strings.ContainsFunc(s, unsafe) }
+// Safe reports whether s is text without anything hidden: valid UTF-8, and
+// nothing that cleaning would change. "�" doesn't count, as it stands for a
+// character that got lost.
+func Safe(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return unsafe(r) || r == utf8.RuneError })
+}
 
 // unsafe reports whether r controls the terminal, or reorders the text around it.
 func unsafe(r rune) bool {

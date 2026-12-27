@@ -188,6 +188,17 @@ func TestReasonGoesAwayWithTheNextKey(t *testing.T) {
 	equal(t, m.View().Content, "Q? a")
 }
 
+func TestReasonSurvivesKeysTypedDuringTheCheck(t *testing.T) {
+	m := open("Q?", newText(config{check: func(string) error { return errors.New("no") }}, false))
+	press(m, "a")
+	_, check := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: 'b', Text: "b"})
+	m.Update(check())
+	equal(t, m.View().Content, "Q? ab\nno")
+	press(m, "c")
+	equal(t, m.View().Content, "Q? abc")
+}
+
 func TestPaste(t *testing.T) {
 	m := open("Q?", newText(config{}, false))
 	send(m, tea.PasteMsg{Content: "one\ntwo\x1b[2J\u202e"})
@@ -198,6 +209,15 @@ func TestPaste(t *testing.T) {
 	m = open("Q?", newText(config{}, true))
 	send(m, tea.PasteMsg{Content: "se\tcret"})
 	equal(t, m.View().Content, "Q?\nThe pasted text has a line break, a tab or another hidden character.")
+	for _, lossy := range []string{"pa\xffss", "pa\ufffdss"} {
+		send(m, tea.PasteMsg{Content: lossy})
+		if m.prompt.(*text).refused == nil {
+			t.Errorf("%q was pasted", lossy)
+		}
+	}
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}); cmd != nil {
+		t.Error("Ctrl+V reads the clipboard by itself")
+	}
 	send(m, tea.PasteMsg{Content: " 密码é \r\n"})
 	equal(t, m.View().Content, "Q? •••••")
 	if x := m.View().Cursor.X; x != 8 {

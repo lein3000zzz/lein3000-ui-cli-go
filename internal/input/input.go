@@ -13,6 +13,9 @@ func New() textinput.Model {
 	field.Prompt = ""
 	field.SetVirtualCursor(false)
 	field.SetStyles(textinput.Styles{}) // The colours come from the theme.
+	// Ctrl+V would read the clipboard past every check on pasted text. Pasting in
+	// the terminal itself still works.
+	field.KeyMap.Paste.SetEnabled(false)
 	field.Focus()
 	return field
 }
