@@ -120,7 +120,9 @@ func TestRun(t *testing.T) {
 			if out := <-got; !strings.Contains(out, "\x1b[?1049l") {
 				t.Errorf("the screen wasn't given back: %q", out)
 			}
-			_, _ = outside.Close(), inside.Close()
+			// The inside stays open: after a command, Bubble Tea looks at its size
+			// once more in the background, and may do so after Run returned.
+			_ = outside.Close()
 		})
 	}
 }
