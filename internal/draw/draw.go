@@ -24,14 +24,20 @@ func Cells(t look.Theme, lit, all int) string {
 	return t.Accent(strings.Repeat("■", lit)) + t.Dim(strings.Repeat("□", all-lit))
 }
 
-// Bar draws a label, 20 cells and a count. The label is cut to fit columns.
+// Bar draws a label, 20 cells and a count. The label is cut to fit columns, and
+// the cells go if there is no room for them.
 func Bar(t look.Theme, label string, done, total, columns int) string {
+	done, total = max(0, done), max(0, total)
 	lit := barCells
 	if done < total {
 		// In floats, because a count of bytes times 20 can overflow an int.
 		lit = min(barCells-1, int(float64(done)/float64(total)*barCells))
 	}
-	bar := Cells(t, lit, barCells) + Gap + t.Dim(fmt.Sprintf("%d of %d", done, total))
+	count := t.Dim(fmt.Sprintf("%d of %d", done, total))
+	bar := Cells(t, lit, barCells) + Gap + count
+	if look.Width(bar) > columns {
+		bar = look.Cut(count, columns)
+	}
 	if label = look.Cut(label, columns-look.Width(Gap+bar)); label == "" {
 		return bar
 	}

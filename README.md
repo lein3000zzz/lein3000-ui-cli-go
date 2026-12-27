@@ -109,11 +109,11 @@ An app is a normal [Bubble Tea](https://github.com/charmbracelet/bubbletea) v2 p
 | Tabs | `tui.NewTabs("Overview", "Logs")` |
 | Dialog | `tui.NewDialog("Delete it?", "This can't be undone.", "Keep it", "Delete")` |
 | Text field | `tui.NewField("Name", "my-service")`, `tui.NewHiddenField("Password")` |
-| Long text | `tui.NewScroll(text)` |
+| Long text | `tui.NewScroll(text)`, and `Append` for a log |
 | Bar | `tui.Bar("Copying", done, total, columns)` |
 | Loading | `tui.NewLoading("Loading the model")` |
 
-Start it with `tea.NewProgram(model, tui.Options()...)`, so its colours match the rest of the tool. The [package documentation](lein/tui/tui.go) has a short example.
+Start it with `tea.NewProgram(model, tui.Options()...)`, so its colours match the rest of the tool. [example_test.go](lein/tui/example_test.go) is a whole app.
 
 ## Working on it
 

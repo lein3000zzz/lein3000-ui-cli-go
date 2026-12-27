@@ -14,26 +14,32 @@ import (
 // A Field is a line of text to type in, after a label.
 type Field struct {
 	label, example, refused string
+	hidden                  bool
 
 	input textinput.Model
 }
 
-// NewField returns an empty field that has the focus. The example shows while it
-// is empty.
+// NewField returns an empty field. It takes keys once Focus is called, on one
+// field of a page at a time. The example shows while it is empty.
 func NewField(label, example string) *Field { return newField(label, example, false) }
 
 // NewHiddenField returns a field that shows a dot for each character.
 func NewHiddenField(label string) *Field { return newField(label, "", true) }
 
 func newField(label, example string, hidden bool) *Field {
-	return &Field{label: look.PlainLine(label), example: look.PlainLine(example), input: input.New(hidden)}
+	f := &Field{label: look.PlainLine(label), example: look.PlainLine(example), hidden: hidden, input: input.New()}
+	f.Blur()
+	return f
 }
 
 // Value returns the text exactly as typed.
 func (f *Field) Value() string { return f.input.Value() }
 
-// SetValue replaces the text.
-func (f *Field) SetValue(s string) { f.input.SetValue(look.PlainLine(s)) }
+// SetValue replaces the text and puts the cursor after it.
+func (f *Field) SetValue(s string) {
+	f.input.SetValue(look.PlainLine(s))
+	f.input.CursorEnd()
+}
 
 // Focus makes the field take keys.
 func (f *Field) Focus() { f.input.Focus() }
@@ -58,9 +64,23 @@ func (f *Field) Update(msg tea.Msg) tea.Cmd {
 	if !f.Focused() {
 		return nil
 	}
-	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg:
+	switch m := msg.(type) {
+	case tea.KeyPressMsg:
 		f.refused = ""
+	case tea.PasteMsg:
+		f.refused = ""
+		if f.hidden {
+			// Dots would hide any change, so nothing gets changed but the line
+			// break that copying a whole line brings along.
+			m.Content = strings.TrimRight(m.Content, "\r\n")
+			if !look.Safe(m.Content) {
+				f.refused = input.Unsafe.Error()
+				return nil
+			}
+		} else {
+			m.Content = look.PlainLine(m.Content)
+		}
+		msg = m
 	}
 	var cmd tea.Cmd
 	f.input, cmd = f.input.Update(msg)
@@ -75,10 +95,7 @@ func (f *Field) View(columns int) (string, *tea.Cursor) {
 	// Leave the text at least a few columns, however long the label is.
 	label := look.Cut(f.label, max(1, columns-12))
 	before := look.Width(label + draw.Gap)
-	f.input.SetWidth(max(1, columns-before-1))
-	f.input.SetCursor(f.input.Position()) // Scrolls the text to fit the new width.
-
-	text, at := strings.TrimRight(f.input.View(), " "), 0
+	text, at := input.View(&f.input, f.hidden, columns-before-1)
 	if f.input.Value() == "" {
 		text = t.Dim(look.Cut(f.example, columns-before))
 	}
@@ -86,9 +103,6 @@ func (f *Field) View(columns int) (string, *tea.Cursor) {
 	var cursor *tea.Cursor
 	if f.Focused() {
 		styled = t.Strong(label)
-		if c := f.input.Cursor(); c != nil && f.input.Value() != "" {
-			at = c.X
-		}
 		cursor = tea.NewCursor(before+at, 0)
 	}
 	view := look.TrimEnds(styled + draw.Gap + text)

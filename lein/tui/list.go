@@ -34,6 +34,9 @@ func (c *cursor) set(i, n int) { c.at = max(0, min(i, n-1)) }
 
 // view draws the lines around the cursor, with a mark at it.
 func (c *cursor) view(t look.Theme, lines []string, columns, rows int) string {
+	if rows <= 0 {
+		return ""
+	}
 	if len(lines) == 0 {
 		return t.Dim(look.Cut("  "+nothing, columns))
 	}
@@ -80,8 +83,8 @@ func (l *List) At() int { return position(l.at, len(l.items)) }
 // Select makes position i current, or the nearest there is.
 func (l *List) Select(i int) { l.set(i, len(l.items)) }
 
-// Update moves on the arrow keys, j and k, Home, End, Page Up and Page Down. It
-// reports whether it used the message.
+// Update moves on the arrow keys, j and k, Ctrl+N and Ctrl+P, Home, End, Page Up
+// and Page Down. It reports whether it used the message.
 func (l *List) Update(msg tea.Msg) bool { return l.update(msg, len(l.items)) }
 
 // View draws the part of the list that fits.
@@ -99,6 +102,11 @@ type Table struct {
 	header []string
 	rows   [][]string
 	cursor
+
+	// As laid out for columns, or 0 if that has to be done again.
+	columns    int
+	head, line string
+	body       []string
 }
 
 // NewTable returns a table with the first row current. Columns of numbers go to
@@ -116,6 +124,7 @@ func (t *Table) SetRows(rows ...[]string) {
 		t.rows = append(t.rows, slices.Clone(row))
 	}
 	t.set(t.at, len(rows))
+	t.columns = 0
 }
 
 // At returns the current row, or -1 if there are none.
@@ -127,12 +136,19 @@ func (t *Table) Select(i int) { t.set(i, len(t.rows)) }
 // Update moves like List.Update.
 func (t *Table) Update(msg tea.Msg) bool { return t.update(msg, len(t.rows)) }
 
-// View draws the header and the rows that fit under it.
+// View draws the header and the rows that fit under it. With no room for both,
+// the current row stays.
 func (t *Table) View(columns, rows int) string {
 	style := theme()
-	head, line, body := draw.Table(t.header, t.rows, max(1, columns-2))
-	return style.Dim(look.Cut("  "+head, columns)) + "\n" + style.Dim(look.Cut("  "+line, columns)) + "\n" +
-		t.view(style, body, columns, rows-2)
+	if width := max(1, columns-2); width != t.columns {
+		t.columns = width
+		t.head, t.line, t.body = draw.Table(t.header, t.rows, width)
+	}
+	if rows < 3 {
+		return t.view(style, t.body, columns, rows)
+	}
+	return style.Dim(look.Cut("  "+t.head, columns)) + "\n" + style.Dim(look.Cut("  "+t.line, columns)) + "\n" +
+		t.view(style, t.body, columns, rows-2)
 }
 
 // Tabs is a row of names, one of them current.
@@ -174,23 +190,42 @@ func (t *Tabs) Update(msg tea.Msg) bool {
 	return true
 }
 
-// View draws the names and the line under them, two rows in all.
+// View draws the names and the line under them, two rows in all. If they don't
+// all fit, it starts late enough to show the current one.
 func (t *Tabs) View(columns int) string {
 	style := theme()
-	var names, line strings.Builder
+	names, at := t.names, t.at
+	for at > 0 && look.Width(strings.Join(names[:at+1], draw.Gap)) > columns {
+		// The first shown gives way to a mark, unless it is one already.
+		drop := 1
+		if names[0] == more {
+			drop = 2
+		}
+		if drop > at {
+			names, at = names[at:], 0
+			break
+		}
+		names, at = append([]string{more}, names[drop:]...), at-drop+1
+	}
+
+	if at < len(names)-1 && columns-look.Width(strings.Join(names[:at+1], draw.Gap)) < len(draw.Gap)+1 {
+		names = names[:at+1] // The next one would cost the current one a letter.
+	}
+
+	var row, line strings.Builder
 	used := 0
-	for i, name := range t.names {
+	for i, name := range names {
 		if i > 0 {
-			names.WriteString(draw.Gap)
+			row.WriteString(draw.Gap)
 			line.WriteString(style.Dim(strings.Repeat("─", len(draw.Gap))))
 			used += len(draw.Gap)
 		}
 		width := look.Width(name)
-		if i == t.at {
-			names.WriteString(style.Strong(name))
+		if i == at {
+			row.WriteString(style.Strong(name))
 			line.WriteString(style.Accent(strings.Repeat("━", width)))
 		} else {
-			names.WriteString(style.Dim(name))
+			row.WriteString(style.Dim(name))
 			line.WriteString(style.Dim(strings.Repeat("─", width)))
 		}
 		used += width
@@ -198,5 +233,7 @@ func (t *Tabs) View(columns int) string {
 	if used < columns {
 		line.WriteString(style.Dim(strings.Repeat("─", columns-used)))
 	}
-	return look.Cut(names.String(), columns) + "\n" + ansi.Truncate(line.String(), max(0, columns), "")
+	return look.Cut(row.String(), columns) + "\n" + ansi.Truncate(line.String(), max(0, columns), "")
 }
+
+const more = "…"

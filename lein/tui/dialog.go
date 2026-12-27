@@ -48,14 +48,14 @@ func (d *Dialog) Update(msg tea.Msg) (choice int, answered bool) {
 	return -1, false
 }
 
-// View draws the dialog in the middle of a space this big.
+// View draws the dialog in the middle of a space this big. If it is too small,
+// the text is cut first, and the current choice always shows.
 func (d *Dialog) View(columns, rows int) string {
 	t := theme()
+	rows = max(1, rows)
 	room := max(1, columns-4)
-	lines := []string{t.Strong(look.Cut(d.title, room))}
-	if d.text != "" {
-		lines = append(lines, strings.Split(look.TrimEnds(look.Wrap(d.text, room)), "\n")...)
-	}
+
+	var choices []string
 	if len(d.choices) > 0 {
 		var row strings.Builder
 		for i, choice := range d.choices {
@@ -68,14 +68,42 @@ func (d *Dialog) View(columns, rows int) string {
 				row.WriteString("  " + choice)
 			}
 		}
-		choices := row.String()
-		if look.Width(choices) > room {
+		choices = []string{row.String()}
+		if look.Width(row.String()) > room {
 			// Too wide side by side, so one under another.
-			choices = (&cursor{at: d.at}).view(t, d.choices, room, len(d.choices))
+			choices = strings.Split((&cursor{at: d.at}).view(t, d.choices, room, rows), "\n")
 		}
-		lines = append(lines, "")
-		lines = append(lines, strings.Split(choices, "\n")...)
 	}
+
+	// What there is room for, most important first.
+	left := rows - len(choices)
+	take := func(n int) bool {
+		if n > left {
+			return false
+		}
+		left -= n
+		return true
+	}
+	title := take(1)
+	apart := len(choices) > 0 && take(1)
+	corners := take(2)
+
+	var lines []string
+	if title {
+		lines = append(lines, t.Strong(look.Cut(d.title, room)))
+	}
+	if d.text != "" && left > 0 {
+		text := strings.Split(look.TrimEnds(look.WrapHard(d.text, room)), "\n")
+		if len(text) > left {
+			text = text[:left]
+			text[left-1] = look.Cut(text[left-1], room-1) + "…"
+		}
+		lines = append(lines, text...)
+	}
+	if apart {
+		lines = append(lines, "")
+	}
+	lines = append(lines, choices...)
 
 	widest := 0
 	for i, line := range lines {
@@ -85,13 +113,15 @@ func (d *Dialog) View(columns, rows int) string {
 		}
 	}
 	width := min(widest+5, max(1, columns))
-	lines = append([]string{t.Accent("┌")}, lines...)
-	lines = append(lines, strings.Repeat(" ", width-1)+t.Accent("┘"))
+	if corners {
+		lines = append([]string{t.Accent("┌")}, lines...)
+		lines = append(lines, strings.Repeat(" ", width-1)+t.Accent("┘"))
+	}
 
-	left := strings.Repeat(" ", max(0, (columns-width)/2))
+	indent := strings.Repeat(" ", max(0, (columns-width)/2))
 	for i, line := range lines {
 		if line != "" {
-			lines[i] = left + line
+			lines[i] = look.Cut(indent+line, columns)
 		}
 	}
 	return strings.Repeat("\n", max(0, (rows-len(lines))/2)) + strings.Join(lines, "\n")

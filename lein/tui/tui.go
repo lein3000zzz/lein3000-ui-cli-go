@@ -2,27 +2,8 @@
 // docs/terminal.md shows how each looks.
 //
 // An app is a normal Bubble Tea program. Its model keeps the pieces it needs,
-// hands them messages in Update, and puts what they draw into a Frame in View:
-//
-//	func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-//		switch msg := msg.(type) {
-//		case tea.WindowSizeMsg:
-//			m.columns, m.rows = msg.Width, msg.Height
-//		case tea.KeyPressMsg:
-//			if msg.String() == "q" {
-//				return m, tea.Quit
-//			}
-//			m.list.Update(msg)
-//		}
-//		return m, nil
-//	}
-//
-//	func (m *app) View() tea.View {
-//		columns, rows := m.frame.Body(m.columns, m.rows)
-//		return tui.Screen(m.frame.View(m.columns, m.rows, m.list.View(columns, rows)))
-//	}
-//
-//	tea.NewProgram(&app{...}, tui.Options()...).Run()
+// hands them messages in Update, and puts what they draw into a Frame in View.
+// The example below is a whole one.
 //
 // Colours come from lein.Default. This package is new and likely to change.
 package tui
@@ -56,6 +37,8 @@ func Options() []tea.ProgramOption {
 func Screen(content string) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
+	// Tells which key it is on any layout, so that "ctrl+c" matches on all.
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }
 
@@ -104,20 +87,16 @@ func (f Frame) View(columns, rows int, body string) string {
 		return ""
 	}
 	t := theme()
-	status := look.Cut(look.PlainLine(f.Status), columns)
-	room := columns
-	if status != "" {
-		room -= look.Width(status) + len(draw.Gap)
-	}
-	title := look.Cut(look.PlainLine(f.Title), room)
+	title, status := look.Cut(look.PlainLine(f.Title), columns), look.PlainLine(f.Status)
 	head := t.Strong(title)
-	if status != "" {
-		head += strings.Repeat(" ", max(0, columns-look.Width(title)-look.Width(status))) + t.Dim(status)
+	// Without room for both, the title stays.
+	if apart := columns - look.Width(title) - look.Width(status); status != "" && (apart >= len(draw.Gap) || title == "" && apart >= 0) {
+		head += strings.Repeat(" ", apart) + t.Dim(status)
 	}
 
 	_, bodyRows := f.Body(columns, rows)
 	lines := append([]string{head, t.Dim(strings.Repeat("─", columns))}, fill(body, columns, bodyRows)...)
-	lines = append(lines, "", t.Dim(look.Cut(f.Keys, columns)))
+	lines = append(lines, "", t.Dim(look.Cut(look.PlainLine(f.Keys), columns)))
 	// On a terminal too small for all of it, the title and the keys go last.
 	if len(lines) > rows {
 		lines = append(lines[:max(0, rows-1)], lines[len(lines)-1])

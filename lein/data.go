@@ -39,7 +39,7 @@ func (p *Printer) Table(header []string, rows [][]string) {
 		columns, _ = p.out.size()
 	}
 	head, line, body := draw.Table(header, rows, columns)
-	if head == "" && line == "" {
+	if head == "" && line == "" && len(body) == 0 {
 		return
 	}
 	t := p.out.theme
