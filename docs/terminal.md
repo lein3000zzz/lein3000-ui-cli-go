@@ -411,7 +411,7 @@ In the middle of the page, instead of what was there.
                          ┘
 ```
 
-A box with a strong title. The current choice is in the accent. The first choice is the one that does no harm. If the choices don't fit side by side, they go one under another. If the page is too small, the text is cut with `…` first, then the corners go. The current choice always shows.
+A box with a strong title. The current choice is in the accent. The first choice is the one that does no harm. If the choices don't fit side by side, they go one under another. If the page is too small, the text is cut with `…` first, and the corners go before its last line does. The current choice always shows.
 
 ### Field
 
@@ -423,4 +423,4 @@ The label strong while the field takes keys, dim while it doesn't. An example ca
 
 ### Long text
 
-Wrapped to the width, and hard if a word is longer than that. A log that grows stays at its end if it was there, also when it still fitted. When the width changes, the same line stays on top. The position goes in the status of the frame, `1-20 of 240`, and only if not everything fits.
+Wrapped to the width, and hard if a word is longer than that. A log that grows stays at its end if it was there, also when it still fitted. When the width changes, the same place stays on top. The position goes in the status of the frame, `1-20 of 240`, and only if not everything fits.

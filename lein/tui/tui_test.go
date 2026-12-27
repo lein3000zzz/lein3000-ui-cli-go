@@ -255,6 +255,9 @@ func TestField(t *testing.T) {
 	if cursor.X != 17 {
 		t.Errorf("the cursor is at %d, want 17", cursor.X)
 	}
+	if hidden.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}) != nil {
+		t.Error("Ctrl+V reads the clipboard by itself")
+	}
 	if hidden.Value() != "secret密" {
 		t.Errorf("got %q", hidden.Value())
 	}
@@ -305,6 +308,31 @@ func TestScrollFollowsALog(t *testing.T) {
 	early.Append(numbered(6))
 	equal(t, early.View(20, 3), "4\n5\n6")
 
+	// Empty lines count, and a line break at the end is not one.
+	gaps := NewScroll("")
+	for _, text := range []string{"one", "", "two\n", "three\n\n", "four"} {
+		gaps.Append(text)
+	}
+	equal(t, gaps.View(20, 9), "one\n\ntwo\nthree\n\nfour")
+
+	// But End asks for the end, even when there is nowhere to go yet.
+	asked := NewScroll("a")
+	asked.View(20, 3)
+	asked.Update(key("end"))
+	asked.SetText(numbered(6))
+	equal(t, asked.View(20, 3), "4\n5\n6")
+
+	// A key that moves nothing doesn't make the next text open at its end.
+	for _, k := range []string{"down", "pgdown", "home", "up"} {
+		for _, first := range []string{"", "a"} {
+			next := NewScroll(first)
+			next.View(20, 3)
+			next.Update(key(k))
+			next.SetText(numbered(6))
+			equal(t, next.View(20, 3), "1\n2\n3")
+		}
+	}
+
 	// Another text, after going up in a short one, starts at its start.
 	other := NewScroll("a")
 	other.View(20, 3)
@@ -353,6 +381,23 @@ func TestScrollWraps(t *testing.T) {
 	equal(t, resized.View(9, 1), "here")
 	equal(t, resized.View(4, 1), "here")
 	equal(t, resized.View(9, 1), "here")
+}
+
+func TestResizeInsideALongLine(t *testing.T) {
+	use(t, false)
+	s := NewScroll("first\n" + strings.Repeat("word ", 400))
+	s.View(40, 5)
+	for range 26 {
+		s.Update(key("down"))
+	}
+	s.View(20, 5)
+	if s.top != 51 {
+		t.Errorf("half the width goes from line 26 to %d, want 51", s.top)
+	}
+	s.View(40, 5)
+	if s.top != 26 {
+		t.Errorf("and back to %d, want 26", s.top)
+	}
 }
 
 func TestShortScroll(t *testing.T) {
@@ -411,6 +456,8 @@ func TestDialogInALittleRoom(t *testing.T) {
 		1: "  › Keep it    Delete",
 		2: "  Title\n  › Keep it    Delete",
 		4: "  Title\n  1…\n\n  › Keep it    Delete",
+		5: "  Title\n  1\n  2…\n\n  › Keep it    Delete",
+		6: "┌\n  Title\n  1…\n\n  › Keep it    Delete\n                       ┘",
 		7: "┌\n  Title\n  1\n  2…\n\n  › Keep it    Delete\n                       ┘",
 	} {
 		equal(t, d.View(25, rows), want)
@@ -420,6 +467,7 @@ func TestDialogInALittleRoom(t *testing.T) {
 	for columns := range 8 {
 		fits(t, "dialog", d.View(columns, 9), columns, -1)
 	}
+	equal(t, NewDialog("a", "abcdefgh ijkl", "b").View(12, 4), "  a\n  abcdefg…\n\n  › b")
 	equal(t, NewDialog("a", "/a/very/long/path", "b").View(12, 8), "┌\n  a\n  /a/very/\n  long/pat\n  h\n\n  › b\n           ┘")
 }
 

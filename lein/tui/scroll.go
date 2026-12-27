@@ -33,23 +33,23 @@ func NewScroll(text string) *Scroll {
 // End. For a log that grows, use Append.
 func (s *Scroll) SetText(text string) {
 	s.source, s.lines, s.starts = nil, nil, nil
-	s.add(text)
+	if text = strings.TrimRight(look.Block(text), "\n"); text != "" {
+		s.add(text)
+	}
 }
 
-// Append adds lines at the end. It stays at the end if it was there, also when
-// everything still fitted. However long the text is, it only costs the new
-// lines.
+// Append adds one or more lines at the end, with or without a line break after
+// the last. An empty text adds an empty line. It stays at the end if it was
+// there, also when everything still fitted. However long the text is, it only
+// costs the new lines.
 func (s *Scroll) Append(text string) {
 	if len(s.source) == 0 || s.rows > 0 && s.top >= s.last() {
 		s.follow = true
 	}
-	s.add(text)
+	s.add(strings.TrimSuffix(look.Block(text), "\n"))
 }
 
 func (s *Scroll) add(text string) {
-	if text = strings.TrimRight(look.Block(text), "\n"); text == "" {
-		return
-	}
 	lines := strings.Split(text, "\n")
 	s.source = append(s.source, lines...)
 	if s.columns > 0 {
@@ -73,16 +73,29 @@ func (s *Scroll) layout(columns, rows int) {
 		if !found {
 			at--
 		}
+		into, of := 0, 1
+		if at >= 0 && at < len(s.starts) {
+			into, of = s.top-s.starts[at], s.height(at)
+		}
 		s.columns, s.lines, s.starts = columns, nil, nil
 		s.wrap(s.source)
 		if at >= 0 && at < len(s.starts) {
-			s.top = s.starts[at]
+			// As far into a long line as before.
+			s.top = s.starts[at] + into*s.height(at)/of
 		}
 	}
 	s.rows = rows
 	if s.follow || s.top > s.last() {
 		s.top = s.last()
 	}
+}
+
+// height returns how many lines a line of source takes.
+func (s *Scroll) height(at int) int {
+	if at+1 < len(s.starts) {
+		return s.starts[at+1] - s.starts[at]
+	}
+	return len(s.lines) - s.starts[at]
 }
 
 func (s *Scroll) last() int { return max(0, len(s.lines)-s.rows) }
@@ -98,7 +111,7 @@ func (s *Scroll) Update(msg tea.Msg) bool {
 		return false
 	}
 	page := max(1, s.rows-1)
-	by := 0
+	by, end := 0, false
 	switch key.String() {
 	case "up", "k":
 		by = -1
@@ -111,12 +124,14 @@ func (s *Scroll) Update(msg tea.Msg) bool {
 	case "home":
 		by = -len(s.lines)
 	case "end":
-		by = len(s.lines)
+		by, end = len(s.lines), true
 	default:
 		return false
 	}
+	from := s.top
 	s.top = max(0, min(s.top+by, s.last()))
-	s.follow = by >= 0 && s.top == s.last()
+	// Going up lets go of the end. A key that moves nothing changes nothing.
+	s.follow = end || by > 0 && s.top == s.last() && (s.follow || s.top > from)
 	return true
 }
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/draw"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
@@ -86,7 +87,8 @@ func (d *Dialog) View(columns, rows int) string {
 	}
 	title := take(1)
 	apart := len(choices) > 0 && take(1)
-	corners := take(2)
+	// Corners only if they leave a row for the text.
+	corners := (d.text == "" || left > 2) && take(2)
 
 	var lines []string
 	if title {
@@ -96,7 +98,7 @@ func (d *Dialog) View(columns, rows int) string {
 		text := strings.Split(look.TrimEnds(look.WrapHard(d.text, room)), "\n")
 		if len(text) > left {
 			text = text[:left]
-			text[left-1] = look.Cut(text[left-1], room-1) + "…"
+			text[left-1] = ansi.Truncate(text[left-1], room-1, "") + "…"
 		}
 		lines = append(lines, text...)
 	}
