@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestColours(t *testing.T) {
@@ -72,6 +74,7 @@ func TestDetectPlainOutput(t *testing.T) {
 		{"nothing set", []string{"TERM=xterm-256color"}, colorprofile.NoTTY},
 		{"forced", []string{"TERM=xterm-256color", "CLICOLOR_FORCE=1"}, colorprofile.ANSI256},
 		{"forced on a dumb terminal", []string{"TERM=dumb", "CLICOLOR_FORCE=1"}, colorprofile.ANSI},
+		{"forced by the detection's own switch", []string{"TERM=xterm-256color", "TTY_FORCE=1"}, colorprofile.NoTTY},
 		{"both", []string{"TERM=xterm-256color", "CLICOLOR_FORCE=1", "NO_COLOR=yes"}, colorprofile.NoTTY},
 		{"empty NO_COLOR", []string{"TERM=xterm-256color", "CLICOLOR_FORCE=1", "NO_COLOR="}, colorprofile.ANSI256},
 	} {
@@ -81,6 +84,51 @@ func TestDetectPlainOutput(t *testing.T) {
 				t.Errorf("got %v, terminal %v, want %v and no terminal", got, terminal, tt.want)
 			}
 		})
+	}
+}
+
+func TestNestedStyles(t *testing.T) {
+	theme := NewTheme(colorprofile.ANSI256, AccentHue)
+	if got, want := theme.Dim("a "+theme.Strong("b")+" c"), "\x1b[2ma \x1b[1mb\x1b[m\x1b[2m c\x1b[m"; got != want {
+		t.Errorf("bold inside faint: %q, want %q", got, want)
+	}
+	theme = NewTheme(colorprofile.ASCII, AccentHue)
+	if got, want := theme.Strong(theme.Accent("a")+"b"), "\x1b[1mab\x1b[m"; got != want {
+		t.Errorf("no colour inside bold: %q, want %q", got, want)
+	}
+	if got := theme.Fit("\x1b[31ma\x1b[mb"); got != "ab" {
+		t.Errorf("a colour that can't show left %q", got)
+	}
+	if got, want := theme.Fit("\x1b[1ma\x1b[31mb\x1b[mc"), "\x1b[1mab\x1b[mc"; got != want {
+		t.Errorf("a colour within bold: %q, want %q", got, want)
+	}
+}
+
+func TestTrimEnds(t *testing.T) {
+	for in, want := range map[string]string{
+		"a  \nb":           "a\nb",
+		"\x1b[2ma \x1b[m ": "\x1b[2ma\x1b[m",
+		" a":               " a",
+		"   ":              "",
+		"\x1b[2ma\x1b[m\n": "\x1b[2ma\x1b[m\n",
+	} {
+		if got := TrimEnds(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWrap(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{"short", "short"},
+		{"one two three", "one two\nthree"},
+		{"key sk-live-7f3a91c2-aaaa ok", "key\nsk-live-7f3a91c2-aaaa\nok"},
+		{"  indented words", "  indented\nwords"},
+		{"世界 世界 世界", "世界 世界\n世界"},
+	} {
+		if got := Wrap(tt.in, 10); got != tt.want {
+			t.Errorf("%q became %q, want %q", tt.in, got, tt.want)
+		}
 	}
 }
 
@@ -98,6 +146,11 @@ func TestClean(t *testing.T) {
 		{"reversed text", "a\u202egpj.exe", "agpj.exe", "agpj.exe", "agpj.exe"},
 		{"eight-bit control", "a\u009b2Jb", "a2Jb", "a2Jb", "a2Jb"},
 		{"unfinished sequence", "a\x1b[", "a", "a", "a"},
+		{"bytes that aren't UTF-8", "caf\xe9\x9b", "caf\ufffd\ufffd", "caf\ufffd\ufffd", "caf\ufffd\ufffd"},
+		{"broken colour", "a\x1b[38mb\x1b[38;5mc\x1b[38;2;1;2md\x1b[38;5;999me", "abcde", "abcde", "abcde"},
+		{"hidden, blinking, reversed", "\x1b[8ma\x1b[5mb\x1b[7mc", "abc", "abc", "abc"},
+		{"background", "\x1b[41;1ma\x1b[48;5;1;2mb", "\x1b[1ma\x1b[2mb\x1b[m", "\x1b[1ma\x1b[2mb\x1b[m", "ab"},
+		{"a reset for nothing", "a\x1b[0mb", "ab", "ab", "ab"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Line(tt.in); got != tt.line {
@@ -115,10 +168,26 @@ func TestClean(t *testing.T) {
 
 func FuzzClean(f *testing.F) {
 	f.Add("a\x1b[2Jb\u009b\x9b\x1b]0;x")
+	f.Add("a\x1b[38mb\x1b[1;38;5;300mc\x1b[48;2;1mb")
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, r := range Plain(s) {
 			if r != '\n' && unsafe(r) {
 				t.Fatalf("%q kept %q", s, r)
+			}
+		}
+		safe := Block(s)
+		for _, profile := range []colorprofile.Profile{
+			colorprofile.NoTTY, colorprofile.ASCII, colorprofile.ANSI, colorprofile.ANSI256, colorprofile.TrueColor,
+		} {
+			theme := NewTheme(profile, AccentHue)
+			theme.Fit(s) // Must not panic, even on what was never cleaned.
+			for _, got := range []string{theme.Fit(safe), theme.Dim(safe), Wrap(safe, 10)} {
+				if left := styleCode.ReplaceAllString(got, ""); strings.Contains(left, "\x1b") {
+					t.Fatalf("%v: %q kept a code in %q", profile, s, got)
+				}
+			}
+			if left := ansi.Strip(theme.Fit(safe)); left != Plain(s) {
+				t.Fatalf("%v: %q lost text: %q", profile, s, left)
 			}
 		}
 	})

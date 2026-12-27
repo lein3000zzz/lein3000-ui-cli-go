@@ -133,7 +133,7 @@ var number = regexp.MustCompile(`^[+\-−]?(\d+|\d{1,3}([, ]\d{3})+)(\.\d+)?%?$`
 func allNumbers(rows [][]string, i int) bool {
 	found := false
 	for _, row := range rows {
-		switch cell := strings.TrimSpace(look.Plain(row[i])); {
+		switch cell := strings.TrimSpace(look.PlainLine(row[i])); {
 		case cell == "" || cell == "-":
 		case number.MatchString(cell):
 			found = true
@@ -152,7 +152,7 @@ func (p *Printer) Tree(name string, paths ...string) {
 	root := &node{}
 	for _, path := range paths {
 		at := root
-		for part := range strings.SplitSeq(look.Plain(look.Line(path)), "/") {
+		for part := range strings.SplitSeq(path, "/") {
 			if part != "" && part != "." {
 				at = at.child(part)
 			}
@@ -166,7 +166,7 @@ func (p *Printer) Tree(name string, paths ...string) {
 func Tree(name string, paths ...string) { Default().Tree(name, paths...) }
 
 type node struct {
-	name     string
+	name     string // As given: two names can look the same once made safe.
 	children []*node
 }
 
@@ -187,7 +187,7 @@ func (n *node) lines(t look.Theme, indent string, lines []string) []string {
 		if i == len(n.children)-1 {
 			branch, next = "└─ ", "   "
 		}
-		lines = append(lines, t.Dim(indent+branch)+c.name)
+		lines = append(lines, t.Dim(indent+branch)+look.PlainLine(c.name))
 		lines = c.lines(t, indent+next, lines)
 	}
 	return lines

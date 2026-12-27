@@ -12,7 +12,9 @@ import (
 )
 
 // A Printer prints the pieces. Results go to one output and everything else to
-// another, normally stdout and stderr. It is safe for concurrent use.
+// another, normally stdout and stderr. It is safe for concurrent use. Two
+// Printers don't know about each other, so only one of them should show bars,
+// steps or loading on a terminal.
 //
 // The functions of this package use the default one. Make another to change the
 // accent or the outputs.
@@ -94,15 +96,18 @@ func (p *Printer) Err() error {
 func Err() error { return Default().Err() }
 
 // Println prints a result, like fmt.Println. Unlike it, it is safe to use while
-// a bar, steps or loading are on screen.
-func (p *Printer) Println(a ...any) { p.print(p.out, fmt.Sprintln(a...)) }
+// a bar, steps or loading are on screen, and it makes text from outside safe:
+// only line breaks, tabs, bold, faint and the colour of the text get through.
+func (p *Printer) Println(a ...any) { p.print(p.out, look.Output(fmt.Sprintln(a...))) }
 
 // Println prints a result. See Printer.Println.
 func Println(a ...any) { Default().Println(a...) }
 
-// Printf prints a result, like fmt.Printf. The text has to end in a line break
-// while a bar, steps or loading are on screen.
-func (p *Printer) Printf(format string, a ...any) { p.print(p.out, fmt.Sprintf(format, a...)) }
+// Printf prints a result, like fmt.Printf, with the same care as Println. The
+// text has to end in a line break while a bar, steps or loading are on screen.
+func (p *Printer) Printf(format string, a ...any) {
+	p.print(p.out, look.Output(fmt.Sprintf(format, a...)))
+}
 
 // Printf prints a result. See Printer.Printf.
 func Printf(format string, a ...any) { Default().Printf(format, a...) }
@@ -111,11 +116,12 @@ func Printf(format string, a ...any) { Default().Printf(format, a...) }
 func (p *Printer) print(to *sink, s string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if to.terminal {
-		p.erase()
-		defer p.draw()
+	s = to.theme.Fit(s)
+	if to.terminal && s != "" {
+		// One write, so that nothing flickers.
+		s = p.erase() + s + p.redraw()
 	}
-	p.write(to, to.theme.Fit(s))
+	p.write(to, s)
 }
 
 func (p *Printer) write(to *sink, s string) {

@@ -62,7 +62,7 @@ func (b *Progress) set(n int) {
 		return
 	}
 	b.done = max(0, n)
-	if !b.p.err.terminal && time.Since(b.lastLine) >= plainLineEvery {
+	if !b.p.err.terminal && b.done != b.lastDone && time.Since(b.lastLine) >= plainLineEvery {
 		b.line()
 	}
 }
@@ -126,7 +126,7 @@ func (p *Printer) Loading(text string) *Waiting {
 	if p.err.terminal {
 		p.add(w)
 	} else {
-		p.write(p.err, p.err.theme.Fit(w.text)+"\n")
+		p.write(p.err, p.err.theme.Fit(joinLines([]string{w.text})))
 	}
 	return w
 }
@@ -232,7 +232,7 @@ func (s *StepList) finish(state stepState, detail string) {
 	now := time.Now()
 	s.steps[s.at].state, s.steps[s.at].detail = state, look.Line(detail)
 	if !s.p.err.terminal {
-		s.p.write(s.p.err, s.p.err.theme.Fit(s.line(s.steps[s.at], now))+"\n")
+		s.p.write(s.p.err, s.p.err.theme.Fit(joinLines([]string{s.line(s.steps[s.at], now)})))
 	}
 	s.at++
 	if state == stepFailed || s.at == len(s.steps) {
@@ -240,9 +240,6 @@ func (s *StepList) finish(state stepState, detail string) {
 		return
 	}
 	s.steps[s.at].state, s.start = stepRunning, now
-	if s.p.err.terminal {
-		s.p.draw()
-	}
 }
 
 func (s *StepList) end() {

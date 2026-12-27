@@ -52,6 +52,10 @@ func (s *screen) Write(b []byte) (int, error) {
 	defer s.mu.Unlock()
 	s.writes++
 	for rest := string(b); rest != ""; {
+		if rest[0] == '\r' {
+			rest = rest[1:]
+			continue
+		}
 		if m := sequence.FindStringSubmatch(rest); m != nil {
 			rest = rest[len(m[0]):]
 			switch m[2] {
@@ -70,7 +74,7 @@ func (s *screen) Write(b []byte) (int, error) {
 			}
 			continue
 		}
-		end := strings.IndexAny(rest, "\n\x1b")
+		end := strings.IndexAny(rest, "\r\n\x1b")
 		switch {
 		case end == 0 && rest[0] == '\n':
 			s.at++
@@ -236,6 +240,18 @@ func TestBoxOnANarrowTerminal(t *testing.T) {
 	equal(t, s.text(), "┌\n  one two three\n  four five\n"+strings.Repeat(" ", 17)+"┘")
 }
 
+func TestBoxKeepsAKeyWhole(t *testing.T) {
+	p, s := onScreen(t, 30, 24)
+	p.Box("Your key is sk-live-7f3a91c2-aaaa")
+	equal(t, s.text(), "┌\n  Your key is\n  sk-live-7f3a91c2-aaaa\n"+strings.Repeat(" ", 25)+"┘")
+}
+
+func TestBoxNarrowerThanAKey(t *testing.T) {
+	p, s := onScreen(t, 16, 24)
+	p.Box("sk-live-7f3a91c2-aaaa")
+	equal(t, s.text(), "┌\n  sk-live-7f3a91c2-aaaa\n"+strings.Repeat(" ", 15)+"┘")
+}
+
 func TestOddInput(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -248,6 +264,11 @@ func TestOddInput(t *testing.T) {
 		{"joined errors", func(p *Printer) { p.Error(errors.Join(errors.New("a"), errors.New("b"))) }, "error: a\nb\n"},
 		{"tree with nothing in it", func(p *Printer) { p.Tree("a") }, "a\n"},
 		{"tree paths", func(p *Printer) { p.Tree("a", "./b//c", "b/", "d/") }, "a\n├─ b\n│  └─ c\n└─ d\n"},
+		{"names that only look the same", func(p *Printer) { p.Tree("a", "caf\xe9", "caf\xe8", "caf\xe9") }, "a\n├─ caf\ufffd\n└─ caf\ufffd\n"},
+		{"a style that isn't closed", func(p *Printer) { p.Box("\x1b[31ma", "b") }, "┌\n  a\n  b\n     ┘\n"},
+		{"no code", func(p *Printer) { p.Code() }, ""},
+		{"detail with a line break", func(p *Printer) { p.Notice("a", "b\n") }, "a\nb\n"},
+		{"tabs a tool prints itself", func(p *Printer) { p.Println("a\tb") }, "a\tb\n"},
 		{"no steps", func(p *Printer) { p.Steps().Done() }, ""},
 		{"hostile text", func(p *Printer) { p.Facts("a", "\x1b[2J\x1b]0;owned\x07b\x1b[31mc") }, "a  bc\n"},
 	} {
@@ -257,6 +278,98 @@ func TestOddInput(t *testing.T) {
 			equal(t, out.String()+err.String(), tt.want)
 		})
 	}
+}
+
+// hostile clears the screen, moves up, hides itself and paints the background.
+const hostile = "a\x1b[2J\x1b[3A\x1b[8m\x1b[41mb\x1b]0;c\x07\rd\x9b\u202e\x1b[38m"
+
+func TestHostileText(t *testing.T) {
+	for name, print := range map[string]func(*Printer){
+		"notice":  func(p *Printer) { p.Notice(hostile, hostile) },
+		"error":   func(p *Printer) { p.Error(errors.New(hostile), hostile) },
+		"facts":   func(p *Printer) { p.Facts(hostile, hostile) },
+		"table":   func(p *Printer) { p.Table([]string{hostile}, [][]string{{hostile}}) },
+		"tree":    func(p *Printer) { p.Tree(hostile, hostile+"/"+hostile) },
+		"box":     func(p *Printer) { p.Box(hostile) },
+		"code":    func(p *Printer) { p.Code(hostile) },
+		"println": func(p *Printer) { p.Println(hostile) },
+		"printf":  func(p *Printer) { p.Printf("%s\n", hostile) },
+		"text": func(p *Printer) {
+			p.Println(p.Strong(hostile), p.Dim(hostile), p.Accent(hostile), p.Chip(hostile), p.ChipStrong(hostile), p.ChipLive(hostile))
+		},
+		"bar":     func(p *Printer) { p.Bar(hostile, 1).Done() },
+		"loading": func(p *Printer) { p.Loading(hostile).Done() },
+		"steps": func(p *Printer) {
+			s := p.Steps(hostile, hostile, hostile)
+			s.Done(hostile)
+			s.Skip(hostile)
+			s.Fail(hostile)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, profile := range []colorprofile.Profile{colorprofile.NoTTY, colorprofile.ANSI, colorprofile.TrueColor} {
+				p, out, err := plain()
+				p.out.theme = look.NewTheme(profile, look.AccentHue)
+				p.err.theme = p.out.theme
+				print(p)
+				got := out.String() + err.String()
+				if !strings.Contains(got, "abd\ufffd") {
+					t.Errorf("%v: the text itself is gone: %q", profile, got)
+				}
+				for _, bad := range []string{"\x1b[2J", "\x1b[3A", "\x1b[8m", "41", "\x1b]", "\a", "\r", "\x9b", "\u202e", "\x1b[38m"} {
+					if strings.Contains(got, bad) {
+						t.Errorf("%v: %q got through in %q", profile, bad, got)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestNoLineEndsInASpace(t *testing.T) {
+	p, out, err := plain()
+	p.out.theme = look.NewTheme(colorprofile.TrueColor, look.AccentHue)
+	p.err.theme = p.out.theme
+	p.Facts("a", "b\t", "c", "\n", "d ", "")
+	p.Table([]string{"a ", "b "}, [][]string{{"x", "7 "}, {"y ", ""}})
+	p.Error(errors.New(""), "detail ")
+	p.Notice("a ", "b ", "", "\n")
+	p.Box("a ", "", " ")
+	p.Code("a ", " ")
+	p.Tree("a ", "b ")
+	p.Steps("a ").Done(" ")
+	p.Loading("a ").Done()
+	for line := range strings.SplitSeq(out.String()+err.String(), "\n") {
+		if look.TrimEnds(line) != line {
+			t.Errorf("%q ends in a space", line)
+		}
+	}
+}
+
+func TestAccentHue(t *testing.T) {
+	var out bytes.Buffer
+	env := []string{"TERM=xterm-256color", "COLORTERM=truecolor", "CLICOLOR_FORCE=1"}
+	p := New(WithOutputs(&out, &out), WithEnv(env), WithAccentHue(150))
+	p.Println(p.Accent("a"))
+	equal(t, out.String(), "\x1b[38;2;3;136;61ma\x1b[m\n")
+	if r, g, b, _ := p.AccentColor().RGBA(); r>>8 != 3 || g>>8 != 136 || b>>8 != 61 {
+		t.Errorf("AccentColor is %d, %d, %d", r>>8, g>>8, b>>8)
+	}
+}
+
+func TestVeryNarrowTable(t *testing.T) {
+	p, s := onScreen(t, 12, 24)
+	p.Table([]string{"aaaaaaaa", "bbbbbbbb", "n"}, [][]string{{"aaaaaaaa", "bbbbbbbb", "123456"}})
+	// Nothing goes under four columns, and numbers are never cut.
+	equal(t, s.text(), "aaa…  bbb…       n\n──────────────────\naaa…  bbb…  123456")
+
+	p, s = onScreen(t, 17, 24)
+	p.Table([]string{"a", "b"}, [][]string{{"aaaaaaaa", "bbbbbbbb"}})
+	equal(t, s.text(), "a        b\n─────────────────\naaaaaa…  bbbbbbbb")
+
+	p, s = onScreen(t, 16, 24)
+	p.Table([]string{"a", "b"}, [][]string{{"aaaaaaaaaa", "bbbbbbbb"}})
+	equal(t, s.text(), "a        b\n────────────────\naaaaaa…  bbbbbb…")
 }
 
 type fullDisk struct{}

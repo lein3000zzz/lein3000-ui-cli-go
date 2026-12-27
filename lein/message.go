@@ -3,8 +3,6 @@ package lein
 import (
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
@@ -32,22 +30,31 @@ func (p *Printer) Error(err error, detail ...string) {
 func Error(err error, detail ...string) { Default().Error(err, detail...) }
 
 func dimmed(t look.Theme, detail []string) []string {
-	var lines []string
-	for _, line := range detail {
-		lines = append(lines, t.Dim(look.Block(line)))
+	text := strings.TrimRight(blocks(detail), "\r\n")
+	if text == "" {
+		return nil
 	}
-	return lines
+	return []string{t.Dim(text)}
+}
+
+// blocks makes each text safe by itself, so a style can't run on into the next.
+func blocks(texts []string) string {
+	safe := make([]string, len(texts))
+	for i, text := range texts {
+		safe[i] = look.Block(text)
+	}
+	return strings.Join(safe, "\n")
 }
 
 // Box prints the one thing that must not be missed, such as a key that is shown
 // once. Use it at most once in a command's output.
 func (p *Printer) Box(lines ...string) {
-	text := look.Block(strings.Join(lines, "\n"))
+	text := blocks(lines)
 	columns, _ := p.out.size()
 	if p.out.terminal {
-		text = ansi.Wordwrap(text, max(1, columns-4), "")
+		text = look.Wrap(text, max(1, columns-4))
 	}
-	lines = strings.Split(text, "\n")
+	lines = strings.Split(look.TrimEnds(text), "\n")
 	widest := 0
 	for i, line := range lines {
 		widest = max(widest, look.Width(line))
@@ -67,9 +74,13 @@ func (p *Printer) Box(lines ...string) {
 func Box(lines ...string) { Default().Box(lines...) }
 
 // Code prints commands or code to copy. For a command inside a sentence, use
-// Strong.
+// Strong. Tabs become four spaces.
 func (p *Printer) Code(lines ...string) {
-	lines = strings.Split(strings.TrimRight(look.Plain(strings.Join(lines, "\n")), "\n"), "\n")
+	text := strings.TrimRight(look.Plain(strings.Join(lines, "\n")), "\n")
+	if text == "" {
+		return
+	}
+	lines = strings.Split(text, "\n")
 	for i, line := range lines {
 		if line != "" {
 			lines[i] = "  " + line

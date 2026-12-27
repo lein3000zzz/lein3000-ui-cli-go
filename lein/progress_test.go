@@ -8,7 +8,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
+
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/examples"
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
 // tick lets a redraw happen.
@@ -71,7 +74,12 @@ func TestBarInAFile(t *testing.T) {
 		bar.Add(1)
 		bar.Add(5)
 		bar.Done()
-		equal(t, err.String(), "Copying pages: 0 of 10\nCopying pages: 2 of 10\n"+examples.Get(t, "bar-plain")+"\n")
+		same := p.Bar("Same", 10)
+		same.Set(0)
+		time.Sleep(plainLineEvery)
+		same.Set(0)
+		same.Done()
+		equal(t, err.String(), "Copying pages: 0 of 10\nCopying pages: 2 of 10\n"+examples.Get(t, "bar-plain")+"\nSame: 0 of 10\n")
 	})
 }
 
@@ -111,6 +119,7 @@ func TestSteps(t *testing.T) {
 		steps := p.Steps("Create the folders", "Write the files", "Install the linters", "Make the first commit")
 		steps.Done()
 		steps.Done("14 files")
+		tick(redrawEvery)
 		equal(t, s.text(), examples.Get(t, "steps"))
 		tick(frameEvery)
 		equal(t, s.text(), strings.Replace(examples.Get(t, "steps"), "◧", "◨", 1))
@@ -149,11 +158,95 @@ func TestStepsTallerThanTheTerminal(t *testing.T) {
 		for range 5 {
 			steps.Done()
 		}
+		tick(redrawEvery)
 		equal(t, s.text(), "■ d\n■ e\n◧ f\n□ g\n□ h")
 		for range 5 {
 			steps.Done()
 		}
 		equal(t, s.text(), "■ "+strings.Join(names, "\n■ "))
+	})
+}
+
+func TestTallStepsBesideLoading(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, s := onScreen(t, 80, 6)
+		steps := p.Steps(strings.Split("abcdefghij", "")...)
+		loading := p.Loading("z")
+		equal(t, s.text(), "◧ a\n□ b\n□ c\n□ d\n□□□  z")
+		loading.Done()
+		steps.Stop()
+	})
+}
+
+func TestLongLinesAreCut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, s := onScreen(t, 20, 24)
+		steps := p.Steps(strings.Repeat("a", 30))
+		loading := p.Loading(strings.Repeat("b", 30))
+		equal(t, s.text(), "◧ "+strings.Repeat("a", 16)+"…\n□□□  "+strings.Repeat("b", 13)+"…")
+		loading.Done()
+		steps.Stop()
+	})
+}
+
+func TestTerminalMadeNarrower(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sent strings.Builder
+		p := New(WithOutputs(&sent, &sent), WithEnv(nil))
+		columns := 80
+		p.err.terminal = true
+		p.err.size = func() (int, int) { return columns, 24 }
+		loading := p.Loading(strings.Repeat("a", 45)) // 50 columns, 3 rows of 20.
+		p.mu.Lock()
+		sent.Reset()
+		columns = 20
+		p.mu.Unlock()
+		tick(redrawEvery)
+		loading.Done()
+		if got := sent.String(); !strings.HasPrefix(got, "\r\x1b[3A\x1b[J□□□  aaa") {
+			t.Errorf("got %q", got)
+		}
+	})
+}
+
+func TestRedraws(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sent strings.Builder
+		p := New(WithOutputs(&sent, &sent), WithEnv(nil))
+		p.err.terminal = true
+		p.err.theme = look.NewTheme(colorprofile.ANSI, look.AccentHue)
+		bar := p.Bar("\x1b[38;2;250;0;0ma", 2)
+		tick(time.Second)
+		first := sent.Len()
+		tick(time.Second)
+		bar.Add(1)
+		tick(redrawEvery)
+		if got := sent.String()[first:]; !strings.HasPrefix(got, "\r\x1b[1A") || strings.Count(got, "\n") != 1 {
+			t.Errorf("one step of a bar was drawn as %q", got)
+		}
+		bar.Done()
+		if got := sent.String(); strings.Contains(got, "38;2") || !strings.Contains(got, "\x1b[91ma") {
+			t.Errorf("a colour the terminal can't show got through in %q", got)
+		}
+	})
+}
+
+func TestOneWritePerPrint(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, s := onScreen(t, 80, 24)
+		steps := p.Steps(strings.Split("abcdefghijklmnopqrstuvwxyz", "")...)
+		before := s.writes
+		for range 20 {
+			steps.Done()
+		}
+		if s.writes != before {
+			t.Errorf("steps wrote %d times without waiting for the next redraw", s.writes-before)
+		}
+		p.Println("x")
+		if s.writes != before+1 {
+			t.Errorf("printing took %d writes", s.writes-before)
+		}
+		steps.Stop()
 	})
 }
 
