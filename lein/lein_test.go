@@ -402,6 +402,39 @@ func TestErr(t *testing.T) {
 	}
 }
 
+func TestReport(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		code int
+		says string
+	}{
+		{"nothing wrong", nil, 0, ""},
+		{"cancelled", fmt.Errorf("ask: %w", ErrCancelled), 130, ""},
+		{"terminated", ErrTerminated, 143, ""},
+		{"failed", errors.New("no"), 1, "error: no\n"},
+	} {
+		p, out, err := plain()
+		if code := p.Report(tt.err); code != tt.code {
+			t.Errorf("%s: exit code %d, want %d", tt.name, code, tt.code)
+		}
+		equal(t, err.String(), tt.says)
+		equal(t, out.String(), "")
+	}
+	p := New(WithOutputs(fullDisk{}, &bytes.Buffer{}), WithEnv(nil))
+	p.Println("a result")
+	if code := p.Report(nil); code != 1 {
+		t.Errorf("a lost result gives exit code %d", code)
+	}
+}
+
+func TestLog(t *testing.T) {
+	p, out, err := plain()
+	p.Log("wrote", "a\x1b[2J.go")
+	equal(t, err.String(), "wrote a.go\n")
+	equal(t, out.String(), "")
+}
+
 func TestDefault(t *testing.T) {
 	before := Default()
 	defer SetDefault(before)

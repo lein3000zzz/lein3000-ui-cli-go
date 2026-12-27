@@ -10,8 +10,10 @@
 //		...
 //	}
 //
-// When the person cancels, the error is ErrCancelled. A tool then stops with
-// exit code 130 and says nothing more.
+// To name every missing flag in one go, look at CanAsk first.
+//
+// When the person cancels, the error is ErrCancelled. lein.Report prints nothing
+// for it and returns the right exit code.
 //
 // Questions use the accent and the outputs of lein.Default. Anything printed
 // with package lein meanwhile shows once the question is answered. Only one
@@ -27,19 +29,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/bridge"
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/input"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
-	_ "github.com/lein3000zzz/lein3000-ui-cli-go/lein" // Sets bridge.Open.
+	"github.com/lein3000zzz/lein3000-ui-cli-go/lein"
 )
 
 var (
-	// ErrCancelled means the person pressed Escape or Ctrl+C.
-	ErrCancelled = errors.New("cancelled")
-	// ErrTerminated means something else asked the tool to stop, with SIGTERM.
-	// The usual exit code is 143.
-	ErrTerminated = errors.New("terminated")
+	// ErrCancelled is lein.ErrCancelled: the person pressed Escape or Ctrl+C.
+	ErrCancelled = lein.ErrCancelled
+	// ErrTerminated is lein.ErrTerminated: something else asked the tool to
+	// stop, with SIGTERM.
+	ErrTerminated = lein.ErrTerminated
 
 	errOpen = errors.New("another question is still open")
-	errGone = errors.New("the terminal is gone")
 )
 
 // NoTerminalError means there is nobody to ask. lein.Error prints its hint too.
@@ -70,6 +72,7 @@ type config struct {
 	chosen   []int
 	initial  string
 	optional bool
+	least    int
 	check    func(string) error
 }
 
@@ -83,6 +86,10 @@ func WithYes() Option { return func(c *config) { c.yes = true } }
 // WithChosen sets which choices are chosen at the start, by index. PickOne
 // starts on the first of them.
 func WithChosen(indexes ...int) Option { return func(c *config) { c.chosen = indexes } }
+
+// WithAtLeast makes PickSeveral take no fewer than n choices, or all of them if
+// there are fewer.
+func WithAtLeast(n int) Option { return func(c *config) { c.least = n } }
 
 // WithDefault sets what Enter answers in an empty Text. The check, if there is
 // one, applies to it too.
@@ -124,11 +131,12 @@ func PickOne(question string, choices []string, options ...Option) (int, error) 
 	return q.at, nil
 }
 
-// PickSeveral asks for any number of the choices, none included, and returns
-// their indexes in order.
+// PickSeveral asks for any number of the choices, none included unless
+// WithAtLeast says otherwise, and returns their indexes in order.
 func PickSeveral(question string, choices []string, options ...Option) ([]int, error) {
 	c := configure(options)
 	q := newPick(choices, c.chosen, true)
+	q.least = min(c.least, len(choices))
 	if err := run(question, c, q); err != nil {
 		return nil, err
 	}
@@ -172,20 +180,20 @@ type prompt interface {
 
 // Tests replace these.
 var (
-	stdin           io.Reader = terminal{os.Stdin}
+	stdin           io.Reader = input.Terminal{File: os.Stdin}
 	inputIsTerminal           = func(env []string) bool { return look.IsTerminal(os.Stdin, env) }
 )
 
-// terminal is an input that fails when it closes. An end of input is normal to
-// Bubble Tea, which would wait for more forever.
-type terminal struct{ *os.File }
-
-func (t terminal) Read(b []byte) (int, error) {
-	n, err := t.File.Read(b)
-	if errors.Is(err, io.EOF) {
-		err = errGone
-	}
-	return n, err
+// CanAsk reports whether there is a terminal to ask on. Without one every
+// question returns a NoTerminalError. A tool with several missing answers can
+// name all their flags at once instead of failing on the first:
+//
+//	if missing := missingFlags(); len(missing) > 0 && !ask.CanAsk() {
+//		return fmt.Errorf("without a terminal, %s must be set", strings.Join(missing, ", "))
+//	}
+func CanAsk() bool {
+	screen := bridge.Open()
+	return screen.Terminal && inputIsTerminal(screen.Env)
 }
 
 func run(question string, c config, p prompt) error {
@@ -194,7 +202,7 @@ func run(question string, c config, p prompt) error {
 		return fmt.Errorf("ask %q: %w", question, err)
 	}
 	screen := bridge.Open()
-	if !screen.Terminal || !inputIsTerminal(screen.Env) {
+	if !CanAsk() {
 		return &NoTerminalError{Question: question, Flag: c.flag}
 	}
 	release, ok := screen.Hold()

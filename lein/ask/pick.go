@@ -17,6 +17,8 @@ type pick struct {
 	at      int
 	page    int // How many choices fit.
 	several bool
+	least   int
+	refused bool
 }
 
 func newPick(choices []string, chosen []int, several bool) *pick {
@@ -50,13 +52,15 @@ func (p *pick) update(msg tea.Msg) (bool, tea.Cmd) {
 	if !ok {
 		return false, nil
 	}
+	p.refused = false
 	switch key.String() {
 	case "space":
 		if p.several {
 			p.chosen[p.at] = !p.chosen[p.at]
 		}
 	case "enter":
-		return true, nil
+		p.refused = p.several && len(p.indexes()) < p.least
+		return !p.refused, nil
 	default:
 		p.at, _ = draw.Move(key.String(), p.at, len(p.choices), p.page)
 	}
@@ -71,8 +75,11 @@ func (p *pick) view(t look.Theme, question string, columns, rows int) (string, *
 		keys = "↑↓ move  space select  enter done  esc cancel"
 	}
 	title := look.WrapHard(question, columns)
-	// An empty line and the keys take two rows.
-	if fit := max(1, rows-3-strings.Count(title, "\n")); rows > 0 && fit < len(p.choices) {
+	below := 2 // An empty line and the keys.
+	if p.refused {
+		below++
+	}
+	if fit := max(1, rows-1-below-strings.Count(title, "\n")); rows > 0 && fit < len(p.choices) {
 		from, to = draw.Window(p.at, len(p.choices), fit)
 		p.page = fit
 		position := fmt.Sprintf("  %d of %d", p.at+1, len(p.choices))
@@ -100,6 +107,10 @@ func (p *pick) view(t look.Theme, question string, columns, rows int) (string, *
 		}
 	}
 	lines = append(lines, "", t.Dim(look.Cut(keys, columns)))
+	if p.refused {
+		reason := fmt.Sprintf("Choose at least %d.", p.least)
+		lines = append(lines, t.Error(look.Cut(reason, columns)))
+	}
 	return strings.Join(lines, "\n"), nil
 }
 

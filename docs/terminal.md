@@ -56,9 +56,13 @@ Each of these takes one column, even where Unicode calls the width ambiguous.
 | Output | Pieces |
 | --- | --- |
 | stdout | Facts, table, tree, box, code |
-| stderr | Notice, error, bar, loading, steps, questions |
+| stderr | Notice, error, bar, loading, steps, questions, and plain lines about what the tool is doing |
 
-A chip goes wherever the text around it goes.
+A chip goes wherever the text around it goes. Two things that belong together, such as "Next:" and the commands after it, go to the same output.
+
+Pieces add no empty lines around themselves. The tool puts them where they help.
+
+**How it ends.** Exit code 0 when it worked, 1 after an error, 130 when the person cancelled and 143 after SIGTERM. The last two print nothing more.
 
 **Plain output.** An output is plain when it isn't a terminal, or when `TERM` is `dumb`. Pieces that would redraw print whole lines instead, as shown under each of them, and nothing is cut to fit. stdout and stderr are checked separately: one can be a file while the other is still a terminal.
 
@@ -321,7 +325,16 @@ Which languages?
 ↑↓ move  space select  enter done  esc cancel
 ```
 
-`›` and `■` in the accent, `□` dim, the choices as text.
+`›` and `■` in the accent, `□` dim, the choices as text. A tool can ask for at least some number of them. With fewer, Enter puts the reason under the key hints in the error colour, until the next key:
+
+```text pick-refused
+Which languages?
+› □ Go
+  □ TypeScript
+
+↑↓ move  space select  enter done  esc cancel
+Choose at least 1.
+```
 
 ### Text
 
@@ -350,7 +363,7 @@ Password?  hidden
 
 ## Full-screen
 
-For an app that takes over the terminal and gives it back unchanged when it ends. The bar and the loading line look as they do when printed.
+For an app that takes over the terminal and gives it back unchanged when it ends. Without a terminal it stops at once with an error. The bar and the loading line look as they do when printed.
 
 ### Frame
 
