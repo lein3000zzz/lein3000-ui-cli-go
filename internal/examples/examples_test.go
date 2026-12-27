@@ -1,6 +1,8 @@
 package examples
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -11,8 +13,16 @@ func TestDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) == 0 {
-		t.Fatal("docs/terminal.md has no examples")
+	// Every name is listed, because a block with a typo in its fence is skipped.
+	want := []string{
+		"answered", "bar", "bar-plain", "box", "cancelled", "chip", "chip-live",
+		"code", "confirm", "error", "facts", "loading", "loading-plain",
+		"no-terminal", "notice", "password", "password-answered", "pick-one",
+		"pick-several", "steps", "steps-failed", "steps-plain", "table",
+		"table-narrow", "text", "text-invalid", "tree",
+	}
+	if got := slices.Sorted(maps.Keys(all)); !slices.Equal(got, want) {
+		t.Errorf("got examples %q, want %q", got, want)
 	}
 	for name, text := range all {
 		t.Run(name, func(t *testing.T) {
@@ -42,6 +52,16 @@ func TestParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got["one"] != "a\n\n  b" || got["two"] != "c" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestParseWindowsLineEndings(t *testing.T) {
+	got, err := Parse("```text one\r\na\r\nb\r\n``` \r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["one"] != "a\nb" {
 		t.Errorf("got %q", got)
 	}
 }

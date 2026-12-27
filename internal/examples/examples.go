@@ -6,23 +6,44 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
+	"testing"
 )
 
 const fence = "```"
 
+// Get returns one example, and fails the test if there is none by that name.
+func Get(t testing.TB, name string) string {
+	t.Helper()
+	all, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, ok := all[name]
+	if !ok {
+		t.Fatalf("docs/terminal.md has no example called %q", name)
+	}
+	return text
+}
+
 // Load returns the examples in docs/terminal.md by name.
 func Load() (map[string]string, error) {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		return nil, fmt.Errorf("find docs/terminal.md: no caller information")
-	}
-	doc, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "docs", "terminal.md"))
+	// Tests run in the folder of their package, somewhere below the page.
+	dir, err := os.Getwd()
 	if err != nil {
-		return nil, fmt.Errorf("read the examples: %w", err)
+		return nil, fmt.Errorf("find docs/terminal.md: %w", err)
 	}
-	return Parse(string(doc))
+	for {
+		doc, err := os.ReadFile(filepath.Join(dir, "docs", "terminal.md"))
+		if err == nil {
+			return Parse(string(doc))
+		}
+		parent := filepath.Dir(dir)
+		if !os.IsNotExist(err) || parent == dir {
+			return nil, fmt.Errorf("find docs/terminal.md: %w", err)
+		}
+		dir = parent
+	}
 }
 
 // Parse returns every block fenced as "text NAME", by name and without a
@@ -33,8 +54,9 @@ func Parse(doc string) (map[string]string, error) {
 	var body []string
 	open := false
 
-	for i, line := range strings.Split(doc, "\n") {
+	for i, line := range strings.Split(strings.ReplaceAll(doc, "\r\n", "\n"), "\n") {
 		info, isFence := strings.CutPrefix(line, fence)
+		info = strings.TrimSpace(info)
 		switch {
 		case !isFence:
 			if open {

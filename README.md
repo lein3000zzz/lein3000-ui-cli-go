@@ -10,7 +10,7 @@ Nothing to use yet. The pieces arrive in three packages:
 | `lein/ask` | Questions: yes or no, pick from a list, text, passwords |
 | `lein/tui` | Styled parts for full-screen Bubble Tea apps |
 
-[docs/terminal.md](docs/terminal.md) shows what each piece looks like, character by character. It isn't tied to Go, so a tool in another language can follow it too.
+[docs/terminal.md](docs/terminal.md) shows what each printed piece and question looks like, character by character. It isn't tied to Go, so a tool in another language can follow it too.
 
 ## Working on it
 
