@@ -72,13 +72,14 @@ With both set, `NO_COLOR` wins and the other is ignored.
 
 **Width.** 80 columns if the terminal won't say. Lines that redraw are cut to the width with `…`. Printed text is left for the terminal to wrap, except in a box and a table, which have rules of their own below. Width is counted in columns, not in bytes or characters.
 
-**Animation.** Redraws in place, at most 10 times a second. The cursor stays visible and rests on the line below, so a tool that is killed leaves a clean prompt and nothing to restore.
+**Animation.** Redraws in place, at most 10 times a second, and once more whenever something is printed above it. The cursor stays visible and rests on the line below, so a tool that is killed leaves a clean prompt and nothing to restore.
 
 **Text from outside,** such as file names and server replies, is made safe by the library, not by each tool:
 
 - Whole escape sequences go, and then any other control characters. So do the characters that reverse the direction of text.
-- Colour and bold may stay, because a tool can style part of a text itself. They end with that text. Chips, code and the paths in a tree don't keep them.
-- A tab becomes four spaces.
+- Bold, faint and the colour of the text may stay, because a tool can style part of a text itself. They end with that text, and a style around it goes on after them. Backgrounds, blinking, hidden text and the rest go. Chips, code and the paths in a tree keep no style at all.
+- A byte that isn't UTF-8 shows as `�`. Two names that look the same once cleaned are still two names.
+- A tab becomes four spaces, except in lines a tool lays out and prints itself.
 - A line break stays in notice details, errors, boxes and code. Anywhere else it becomes a space.
 
 **Spaces.** No printed line ends in one. An open question has one space before the cursor.
@@ -196,7 +197,7 @@ When a step fails, its reason goes on the right and the rest stay waiting.
 
 `×` and the reason are the error colour. A step is only skipped when the tool says so, and is dim.
 
-If the list is taller than the terminal, only the part around the running step shows until the list ends.
+If the list is taller than the terminal, only the part around the running step shows until the list ends. Other pieces that redraw at the same time keep a line each.
 
 Plain output: one line for each step as it is done, skipped or failed. Steps the tool never got to aren't printed.
 
@@ -233,7 +234,7 @@ For the one thing that must not be missed. At most one in a command's output.
                                                     ┘
 ```
 
-The corners are the accent. The text is indented two spaces, and the closing corner sits two spaces past the longest line. If the terminal is too narrow, lines wrap between words and the corner stops at its edge.
+The corners are the accent. The text is indented two spaces, and the closing corner sits two spaces past the longest line. If the terminal is too narrow, lines wrap at spaces and the corner stops at its edge. A longer word, such as a key, stays whole.
 
 ### Chip
 
