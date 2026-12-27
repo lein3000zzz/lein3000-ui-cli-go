@@ -1,6 +1,8 @@
 package ask
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
@@ -27,12 +29,16 @@ func (c *confirm) update(msg tea.Msg) (bool, tea.Cmd) {
 	return true, nil
 }
 
-func (c *confirm) view(t look.Theme, question string, _, _ int) (string, *tea.Cursor) {
+func (c *confirm) view(t look.Theme, question string, columns, _ int) (string, *tea.Cursor) {
 	choices := "[y/N]"
 	if c.yes {
 		choices = "[Y/n]"
 	}
-	return t.Strong(question) + " " + t.Dim(choices), tea.NewCursor(look.Width(question+" "+choices+" "), 0)
+	// The choices always show, after however many lines the question takes.
+	lines := strings.Split(look.WrapHard(question, columns-len(" [y/N] ")), "\n")
+	last := len(lines) - 1
+	at := look.Width(lines[last] + " " + choices + " ")
+	return t.Strong(strings.Join(lines, "\n")) + " " + t.Dim(choices), tea.NewCursor(at, last)
 }
 
 func (c *confirm) answer() string {

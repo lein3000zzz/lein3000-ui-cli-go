@@ -14,7 +14,8 @@
 // exit code 130 and says nothing more.
 //
 // Questions use the accent and the outputs of lein.Default. Anything printed
-// with package lein meanwhile waits until the question is answered.
+// with package lein meanwhile shows once the question is answered. Only one
+// question can be open at a time.
 package ask
 
 import (
@@ -30,8 +31,16 @@ import (
 	_ "github.com/lein3000zzz/lein3000-ui-cli-go/lein" // Sets bridge.Open.
 )
 
-// ErrCancelled means the person pressed Escape or Ctrl+C.
-var ErrCancelled = errors.New("cancelled")
+var (
+	// ErrCancelled means the person pressed Escape or Ctrl+C.
+	ErrCancelled = errors.New("cancelled")
+	// ErrTerminated means something else asked the tool to stop, with SIGTERM.
+	// The usual exit code is 143.
+	ErrTerminated = errors.New("terminated")
+
+	errOpen = errors.New("another question is still open")
+	errGone = errors.New("the terminal is gone")
+)
 
 // NoTerminalError means there is nobody to ask. lein.Error prints its hint too.
 type NoTerminalError struct {
@@ -75,14 +84,17 @@ func WithYes() Option { return func(c *config) { c.yes = true } }
 // starts on the first of them.
 func WithChosen(indexes ...int) Option { return func(c *config) { c.chosen = indexes } }
 
-// WithDefault sets what Enter answers in an empty Text.
+// WithDefault sets what Enter answers in an empty Text. The check, if there is
+// one, applies to it too.
 func WithDefault(answer string) Option { return func(c *config) { c.initial = answer } }
 
-// WithOptional lets Text and Password take an empty answer.
+// WithOptional lets Text and Password take an empty answer. With a default, Text
+// answers that instead.
 func WithOptional() Option { return func(c *config) { c.optional = true } }
 
 // WithCheck refuses an answer to Text or Password while check returns an error,
-// and shows that error. The check must not print.
+// and shows that error. The question can be cancelled while the check runs, and
+// then doesn't wait for it.
 func WithCheck(check func(answer string) error) Option { return func(c *config) { c.check = check } }
 
 func configure(options []Option) config {
@@ -134,7 +146,7 @@ func Text(question string, options ...Option) (string, error) {
 }
 
 // Password asks for a line of text that must not be seen, and returns it exactly
-// as typed.
+// as typed. Line breaks at the end of pasted text are left out.
 func Password(question string, options ...Option) (string, error) {
 	c := configure(options)
 	c.initial = "" // Would be shown.
@@ -160,9 +172,21 @@ type prompt interface {
 
 // Tests replace these.
 var (
-	input           io.Reader = os.Stdin
+	stdin           io.Reader = terminal{os.Stdin}
 	inputIsTerminal           = func(env []string) bool { return look.IsTerminal(os.Stdin, env) }
 )
+
+// terminal is an input that fails when it closes. An end of input is normal to
+// Bubble Tea, which would wait for more forever.
+type terminal struct{ *os.File }
+
+func (t terminal) Read(b []byte) (int, error) {
+	n, err := t.File.Read(b)
+	if errors.Is(err, io.EOF) {
+		err = errGone
+	}
+	return n, err
+}
 
 func run(question string, c config, p prompt) error {
 	question = look.PlainLine(question)
@@ -173,12 +197,15 @@ func run(question string, c config, p prompt) error {
 	if !screen.Terminal || !inputIsTerminal(screen.Env) {
 		return &NoTerminalError{Question: question, Flag: c.flag}
 	}
-	release := screen.Hold()
+	release, ok := screen.Hold()
+	if !ok {
+		return fmt.Errorf("ask %q: %w", question, errOpen)
+	}
 	defer release()
 
 	m := &model{prompt: p, question: question, theme: screen.Theme, columns: look.DefaultWidth}
 	_, err := tea.NewProgram(m,
-		tea.WithInput(input),
+		tea.WithInput(stdin),
 		tea.WithOutput(screen.W),
 		tea.WithEnvironment(screen.Env),
 		tea.WithColorProfile(screen.Theme.Profile),
@@ -194,10 +221,14 @@ func run(question string, c config, p prompt) error {
 	if _, err := io.WriteString(screen.W, screen.Theme.Dim(question)+"  "+answer+"\n"); err != nil {
 		return fmt.Errorf("ask %q: %w", question, err)
 	}
-	if !m.answered {
+	switch {
+	case m.answered:
+		return nil
+	case m.cancelled || errors.Is(err, tea.ErrInterrupted):
 		return ErrCancelled
+	default:
+		return ErrTerminated
 	}
-	return nil
 }
 
 // model runs a prompt in Bubble Tea.
@@ -207,6 +238,7 @@ type model struct {
 	theme         look.Theme
 	columns, rows int
 	answered      bool
+	cancelled     bool
 	ended         bool
 }
 
@@ -223,10 +255,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
-		if s := msg.String(); s == "esc" || s == "ctrl+c" {
-			m.ended = true
+		if cancels(msg) {
+			m.cancelled, m.ended = true, true
 			return m, tea.Quit
 		}
+	}
+	// Enter pressed before the question opened arrives as a line feed, and so
+	// does what a script types.
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+j" {
+		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 	}
 	answered, cmd := m.prompt.update(msg)
 	if answered {
@@ -236,6 +273,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// cancels reports whether key is Escape or Ctrl+C. On a Cyrillic layout, some
+// terminals send the letter on the C key, which looks the same but isn't.
+func cancels(key tea.KeyPressMsg) bool {
+	switch key.String() {
+	case "esc", "ctrl+c", "ctrl+\u0441":
+		return true
+	}
+	return false
+}
+
 func (m *model) View() tea.View {
 	if m.ended {
 		return tea.NewView("")
@@ -243,5 +290,7 @@ func (m *model) View() tea.View {
 	text, cursor := m.prompt.view(m.theme, m.question, m.columns, m.rows)
 	v := tea.NewView(text)
 	v.Cursor = cursor
+	// Tells which key it is on any layout, for Ctrl+C.
+	v.KeyboardEnhancements.ReportAlternateKeys = true
 	return v
 }

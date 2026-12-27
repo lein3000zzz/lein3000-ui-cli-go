@@ -15,9 +15,10 @@ type Screen struct {
 	Theme    look.Theme
 	Terminal bool
 
-	// Hold takes whatever is being redrawn off the screen and makes everyone
-	// else wait to print, until release is called.
-	Hold func() (release func())
+	// Hold takes whatever is being redrawn off the screen and keeps what anyone
+	// prints for later, until release is called. It reports false, and does
+	// nothing, if someone else holds the screen.
+	Hold func() (release func(), ok bool)
 }
 
 // Open returns the screen of the default printer. Package lein sets it.

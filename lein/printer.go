@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -27,6 +28,15 @@ type Printer struct {
 	mu       sync.Mutex
 	writeErr error
 	live     live
+	midLine  bool // The terminal has a line that isn't ended yet.
+	held     bool // A question is open, so nothing is written.
+	kept     []kept
+}
+
+// kept is something printed while a question was open.
+type kept struct {
+	to   *sink
+	text string
 }
 
 // An Option changes a Printer made by New.
@@ -91,13 +101,34 @@ func init() {
 	}
 }
 
-func (p *Printer) hold() (release func()) {
+func (p *Printer) hold() (release func(), ok bool) {
 	p.mu.Lock()
-	p.write(p.err, p.erase())
-	return func() {
-		p.write(p.err, p.redraw())
-		p.mu.Unlock()
+	defer p.mu.Unlock()
+	if p.held {
+		return nil, false
 	}
+	p.write(p.err, p.erase()+p.endLine())
+	p.held = true
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.held = false
+		for _, k := range p.kept {
+			p.write(k.to, k.text)
+		}
+		p.kept = nil
+		p.write(p.err, p.redraw())
+	}, true
+}
+
+// endLine returns what ends a line that a tool printed only the start of, so
+// that what is redrawn next doesn't wipe it.
+func (p *Printer) endLine() string {
+	if !p.midLine {
+		return ""
+	}
+	p.midLine = false
+	return "\n"
 }
 
 // AccentColor returns the accent, for styling something of your own.
@@ -138,6 +169,7 @@ func (p *Printer) print(to *sink, s string) {
 	s = to.theme.Fit(s)
 	if to.terminal && s != "" {
 		// One write, so that nothing flickers.
+		p.midLine = !strings.HasSuffix(s, "\n")
 		s = p.erase() + s + p.redraw()
 	}
 	p.write(to, s)
@@ -145,6 +177,10 @@ func (p *Printer) print(to *sink, s string) {
 
 func (p *Printer) write(to *sink, s string) {
 	if s == "" {
+		return
+	}
+	if p.held {
+		p.kept = append(p.kept, kept{to, s})
 		return
 	}
 	if _, err := io.WriteString(to.w, s); err != nil && to == p.out && p.writeErr == nil {

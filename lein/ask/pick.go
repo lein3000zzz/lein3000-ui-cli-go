@@ -73,14 +73,16 @@ func (p *pick) view(t look.Theme, question string, columns, rows int) (string, *
 	if p.several {
 		keys = "↑↓ move  space select  enter done  esc cancel"
 	}
-	// The question, an empty line and the keys take three rows.
-	if fit := max(1, rows-3); rows > 0 && fit < len(p.choices) {
+	title := look.WrapHard(question, columns)
+	// An empty line and the keys take two rows.
+	if fit := max(1, rows-3-strings.Count(title, "\n")); rows > 0 && fit < len(p.choices) {
 		from = min(max(0, p.at-fit/2), len(p.choices)-fit)
 		to = from + fit
-		keys += fmt.Sprintf("  %d of %d", p.at+1, len(p.choices))
+		position := fmt.Sprintf("  %d of %d", p.at+1, len(p.choices))
+		keys = look.Cut(keys, columns-look.Width(position)) + position
 	}
 
-	lines := []string{t.Strong(look.Cut(question, columns))}
+	lines := []string{t.Strong(title)}
 	for i := from; i < to; i++ {
 		choice := look.Cut(p.choices[i], columns-2)
 		mark := ""

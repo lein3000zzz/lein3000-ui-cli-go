@@ -77,7 +77,7 @@ The lists return positions in `names`. Options go at the end:
 | `WithYes()` | Confirm | Enter means yes |
 | `WithChosen(0, 2)` | Lists | What is chosen at the start |
 | `WithDefault("x")` | Text | What Enter answers in an empty field |
-| `WithOptional()` | Text, password | Allows an empty answer |
+| `WithOptional()` | Text, password | Allows an empty answer, if there is no default |
 | `WithCheck(check)` | Text, password | Refuses an answer and shows why |
 
 Two errors matter:
@@ -85,7 +85,7 @@ Two errors matter:
 ```go
 i, err := ask.PickOne("Which architecture?", names, ask.WithFlag("--arch"))
 if errors.Is(err, ask.ErrCancelled) {
-	os.Exit(130) // Escape or Ctrl+C.
+	os.Exit(130) // Escape or Ctrl+C. After SIGTERM it is ask.ErrTerminated, and 143.
 }
 if err != nil {
 	lein.Error(err) // In CI: can't ask "Which architecture?" without a terminal

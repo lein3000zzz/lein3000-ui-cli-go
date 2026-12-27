@@ -270,16 +270,47 @@ func TestPrintingAboveWhatIsRedrawn(t *testing.T) {
 func TestHoldForAQuestion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, s := onScreen(t, 80, 24)
+		p.Printf("Checking...")
 		loading := p.Loading("a")
-		release := p.hold()
-		equal(t, s.text(), "")
-		if p.mu.TryLock() {
-			t.Error("others can still print")
+		equal(t, s.text(), "Checking...\n□□□  a")
+		release, ok := p.hold()
+		if !ok {
+			t.Fatal("nobody holds it yet")
+		}
+		equal(t, s.text(), "Checking...")
+		// Nothing waits, and nothing shows.
+		p.Println("b")
+		bar := p.Bar("c", 1)
+		bar.Done()
+		steps := p.Steps("d")
+		tick(time.Second)
+		if _, again := p.hold(); again {
+			t.Error("held twice")
+		}
+		if err := p.Err(); err != nil {
+			t.Error(err)
+		}
+		equal(t, s.text(), "Checking...")
+		if len(p.kept) != 2 {
+			t.Errorf("kept %d writes for two things printed", len(p.kept))
 		}
 		release()
-		equal(t, s.text(), "□□□  a")
+		equal(t, s.text(), "Checking...\nb\nc  □□□□□□□□□□□□□□□□□□□□  0 of 1\n■■■  a\n◨ d")
+		steps.Done()
 		loading.Done()
+		equal(t, s.text(), "Checking...\nb\nc  □□□□□□□□□□□□□□□□□□□□  0 of 1\n■ d")
 	})
+}
+
+func TestHoldEndsALine(t *testing.T) {
+	p, s := onScreen(t, 80, 24)
+	p.Printf("Checking... ")
+	release, _ := p.hold()
+	equal(t, s.text(), "Checking... ")
+	if s.at != 1 {
+		t.Error("the question would start on the same line")
+	}
+	release()
 }
 
 func TestManyGoroutines(t *testing.T) {

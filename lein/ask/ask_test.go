@@ -40,7 +40,16 @@ func press(m *model, keys string) {
 			key = tea.KeyPressMsg{Code: r, Text: string(r)}
 			keys = keys[len(string(r)):]
 		}
-		m.Update(key)
+		send(m, key)
+	}
+}
+
+// send hands over a message, and what comes back from a check.
+func send(m *model, msg tea.Msg) {
+	if _, cmd := m.Update(msg); cmd != nil {
+		if back, ok := cmd().(checked); ok {
+			m.Update(back)
+		}
 	}
 }
 
@@ -151,6 +160,8 @@ func TestAnswers(t *testing.T) {
 		{"default", newText(config{initial: "x"}, false), "<enter>", "x"},
 		{"instead of the default", newText(config{initial: "x"}, false), "y<enter>", "y"},
 		{"refused", newText(config{check: lowercase}, false), "A<enter>", ""},
+		{"a refused default", newText(config{initial: "A", check: lowercase}, false), "<enter>", ""},
+		{"a default with spaces", newText(config{initial: " a\tb "}, false), "<enter>", "a    b"},
 		{"refused, then fixed", newText(config{check: lowercase}, false), "A<enter><back>a<enter>", "a"},
 		{"password", newText(config{}, true), "secret<enter>", "hidden"},
 	} {
@@ -179,10 +190,21 @@ func TestReasonGoesAwayWithTheNextKey(t *testing.T) {
 
 func TestPaste(t *testing.T) {
 	m := open("Q?", newText(config{}, false))
-	m.Update(tea.PasteMsg{Content: "one\ntwo\x1b[2J"})
-	if got := m.View().Content; strings.ContainsAny(got, "\n\x1b") {
-		t.Errorf("a paste got through as %q", got)
+	send(m, tea.PasteMsg{Content: "one\ntwo\x1b[2J\u202e"})
+	equal(t, m.View().Content, "Q? one two")
+	press(m, "<enter>")
+	equal(t, m.prompt.(*text).value, "one two")
+
+	m = open("Q?", newText(config{}, true))
+	send(m, tea.PasteMsg{Content: "se\tcret"})
+	equal(t, m.View().Content, "Q?\nThe pasted text has a line break, a tab or another hidden character.")
+	send(m, tea.PasteMsg{Content: " 密码é \r\n"})
+	equal(t, m.View().Content, "Q? •••••")
+	if x := m.View().Cursor.X; x != 8 {
+		t.Errorf("the cursor is at %d, want 8", x)
 	}
+	press(m, "<enter>")
+	equal(t, m.prompt.(*text).value, " 密码é ")
 }
 
 func TestLongList(t *testing.T) {
@@ -202,12 +224,21 @@ func TestNarrowTerminal(t *testing.T) {
 		"several": newPick([]string{strings.Repeat("a", 50)}, nil, true),
 		"default": newText(config{initial: strings.Repeat("a", 50)}, false),
 		"typed":   newText(config{}, false),
+		"hidden":  newText(config{}, true),
+		"confirm": &confirm{},
+		"refused": newText(config{check: func(string) error { return errors.New(strings.Repeat("no ", 20)) }}, false),
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := open("A rather long question?", p)
-			m.columns = 20
-			if name == "typed" {
+			m.Update(tea.WindowSizeMsg{Width: 20, Height: 24})
+			if name == "refused" {
+				press(m, "a<enter>")
+			}
+			if name == "typed" || name == "hidden" {
 				press(m, strings.Repeat("a", 50))
+			}
+			if c := m.View().Cursor; c != nil && c.X >= 20 {
+				t.Errorf("the cursor is at %d", c.X)
 			}
 			for line := range strings.SplitSeq(m.View().Content, "\n") {
 				if look.Width(line) > 20 {
@@ -221,15 +252,15 @@ func TestNarrowTerminal(t *testing.T) {
 // session replaces the terminal, with keys already typed into it.
 func session(t *testing.T, keys string) *bytes.Buffer {
 	var screen bytes.Buffer
-	before, beforeInput, beforeCheck := bridge.Open, input, inputIsTerminal
-	t.Cleanup(func() { bridge.Open, input, inputIsTerminal = before, beforeInput, beforeCheck })
+	before, beforeInput, beforeCheck := bridge.Open, stdin, inputIsTerminal
+	t.Cleanup(func() { bridge.Open, stdin, inputIsTerminal = before, beforeInput, beforeCheck })
 	bridge.Open = func() bridge.Screen {
 		return bridge.Screen{
 			W: &screen, Env: []string{"TERM=xterm-256color"}, Theme: noColour, Terminal: true,
-			Hold: func() func() { return func() {} },
+			Hold: func() (func(), bool) { return func() {}, true },
 		}
 	}
-	input = strings.NewReader(keys)
+	stdin = strings.NewReader(keys)
 	inputIsTerminal = func([]string) bool { return true }
 	return &screen
 }
@@ -298,6 +329,14 @@ func TestWithoutATerminal(t *testing.T) {
 	}
 	lein.Error(err)
 	equal(t, out.String(), examples.Get(t, "no-terminal")+"\n")
+
+	// The same with someone at the keyboard, but nowhere to show the question.
+	beforeCheck := inputIsTerminal
+	defer func() { inputIsTerminal = beforeCheck }()
+	inputIsTerminal = func([]string) bool { return true }
+	if _, err := Confirm("Sure?"); !errors.As(err, &none) {
+		t.Errorf("got %v", err)
+	}
 }
 
 func TestNothingToChooseFrom(t *testing.T) {
@@ -305,4 +344,95 @@ func TestNothingToChooseFrom(t *testing.T) {
 	if _, err := PickOne("Which?", nil); err == nil {
 		t.Error("no error")
 	}
+}
+
+func TestLongQuestionsWrap(t *testing.T) {
+	const long = "Delete the old index and every snapshot that was made from it?"
+	m := open(long, &confirm{})
+	m.columns = 40
+	equal(t, m.View().Content, "Delete the old index and every\nsnapshot that was made from it? [y/N]")
+	if c := m.View().Cursor; c.X != 38 || c.Y != 1 {
+		t.Errorf("the cursor is at %d, %d", c.X, c.Y)
+	}
+	m = open(long, newText(config{}, false))
+	m.columns = 40
+	press(m, "ab")
+	equal(t, m.View().Content, "Delete the old index and\nevery snapshot that was made\nfrom it? ab")
+	if c := m.View().Cursor; c.X != 11 || c.Y != 2 {
+		t.Errorf("the cursor is at %d, %d", c.X, c.Y)
+	}
+	m = open(long, newPick(strings.Split("abcdefghij", ""), nil, false))
+	m.columns, m.rows = 40, 7
+	equal(t, m.View().Content, "Delete the old index and every snapshot\nthat was made from it?\n› a\n  b\n  c\n\n↑↓ move  enter choose  esc can…  1 of 10")
+}
+
+func TestCancelKeys(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{
+		{Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl},
+		{Code: '\u0441', Mod: tea.ModCtrl}, {Code: '\u0441', BaseCode: 'c', Mod: tea.ModCtrl},
+	} {
+		m := open("Q?", newText(config{}, false))
+		m.Update(key)
+		if !m.cancelled || m.answered {
+			t.Errorf("%s doesn't cancel", key)
+		}
+	}
+	if !open("Q?", &confirm{}).View().KeyboardEnhancements.ReportAlternateKeys {
+		t.Error("the terminal isn't asked which key it was")
+	}
+}
+
+func TestLineFeedIsEnter(t *testing.T) {
+	session(t, "name\n")
+	if got, err := Text("Q?"); err != nil || got != "name" {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestOptions(t *testing.T) {
+	session(t, "\r")
+	if yes, err := Confirm("Q?", WithYes()); err != nil || !yes {
+		t.Errorf("WithYes: %v, %v", yes, err)
+	}
+	session(t, "\r")
+	if i, err := PickOne("Q?", []string{"a", "b"}, WithChosen(1)); err != nil || i != 1 {
+		t.Errorf("WithChosen: %d, %v", i, err)
+	}
+	session(t, "\r")
+	if got, err := Text("Q?", WithDefault("x")); err != nil || got != "x" {
+		t.Errorf("WithDefault: %q, %v", got, err)
+	}
+	session(t, "\r")
+	if got, err := Password("Q?", WithOptional()); err != nil || got != "" {
+		t.Errorf("WithOptional: %q, %v", got, err)
+	}
+	session(t, "A\r\x7fa\r")
+	if got, err := Text("Q?", WithCheck(lowercase)); err != nil || got != "a" {
+		t.Errorf("WithCheck: %q, %v", got, err)
+	}
+	session(t, "\r\x03")
+	if _, err := Password("Q?", WithDefault("shown")); !errors.Is(err, ErrCancelled) {
+		t.Errorf("a password has a default: %v", err)
+	}
+}
+
+func TestHostileText(t *testing.T) {
+	const bad = "a\x1b[2J\x1b]0;x\x07\r\u202eb"
+	screen := session(t, "\r")
+	if _, err := PickOne(bad, []string{bad}); err != nil {
+		t.Fatal(err)
+	}
+	m := open("Q?", newText(config{initial: bad, check: func(string) error { return errors.New(bad) }}, false))
+	press(m, "x<enter>")
+	for _, got := range []string{screen.String(), m.View().Content} {
+		for _, part := range []string{"\x1b]0;x", "\u202e"} {
+			if strings.Contains(got, part) {
+				t.Errorf("%q got through in %q", part, got)
+			}
+		}
+		if !strings.Contains(got, "ab") {
+			t.Errorf("the text is gone from %q", got)
+		}
+	}
+	equal(t, newPick([]string{bad}, nil, false).choices[0], "ab")
 }
