@@ -267,6 +267,21 @@ func TestPrintingAboveWhatIsRedrawn(t *testing.T) {
 	})
 }
 
+func TestHoldForAQuestion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, s := onScreen(t, 80, 24)
+		loading := p.Loading("a")
+		release := p.hold()
+		equal(t, s.text(), "")
+		if p.mu.TryLock() {
+			t.Error("others can still print")
+		}
+		release()
+		equal(t, s.text(), "□□□  a")
+		loading.Done()
+	})
+}
+
 func TestManyGoroutines(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, s := onScreen(t, 80, 24)

@@ -290,7 +290,7 @@ Lists start on the first choice unless the tool names another. The arrows go rou
 Delete the old index? [y/N]
 ```
 
-The question strong, the choices dim. `y` and `n` answer at once, and Enter picks the capital one. Anything that can't be undone starts on no. The answered line says `yes` or `no`.
+The question strong, the choices dim. `y` and `n` answer at once, and Enter picks the capital one. Only those two Latin letters count, because on another keyboard layout the same key can mean the opposite. Anything that can't be undone starts on no. The answered line says `yes` or `no`.
 
 ### Pick one
 
@@ -324,7 +324,7 @@ Which languages?
 Project name? my-service
 ```
 
-The question strong. If there is a default, it stands in the empty field, dim, and Enter takes it. If the answer won't do, the reason goes underneath in the error colour and the question stays open.
+The question strong. If there is a default, it stands in the empty field, dim, and Enter takes it. Without one, an empty answer isn't accepted unless the tool allows it, and then the answered line says `none`. If the answer won't do, the reason goes underneath in the error colour until the next key, and the question stays open.
 
 ```text text-invalid
 Project name? My Service

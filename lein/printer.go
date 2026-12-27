@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/bridge"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
@@ -21,6 +22,7 @@ import (
 type Printer struct {
 	out, err *sink
 	hue      float64
+	env      []string
 
 	mu       sync.Mutex
 	writeErr error
@@ -63,6 +65,7 @@ func New(options ...Option) *Printer {
 		out: newSink(c.out, c.env, c.hue),
 		err: newSink(c.err, c.env, c.hue),
 		hue: c.hue,
+		env: c.env,
 	}
 }
 
@@ -80,6 +83,22 @@ func Default() *Printer {
 // SetDefault replaces the Printer behind the functions of this package. Call it
 // first thing in main.
 func SetDefault(p *Printer) { standard.Store(p) }
+
+func init() {
+	bridge.Open = func() bridge.Screen {
+		p := Default()
+		return bridge.Screen{W: p.err.w, Env: p.env, Theme: p.err.theme, Terminal: p.err.terminal, Hold: p.hold}
+	}
+}
+
+func (p *Printer) hold() (release func()) {
+	p.mu.Lock()
+	p.write(p.err, p.erase())
+	return func() {
+		p.write(p.err, p.redraw())
+		p.mu.Unlock()
+	}
+}
 
 // AccentColor returns the accent, for styling something of your own.
 func (p *Printer) AccentColor() color.Color { return look.Accent(p.hue) }

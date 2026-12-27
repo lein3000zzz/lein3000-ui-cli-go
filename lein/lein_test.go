@@ -3,6 +3,7 @@ package lein
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -378,6 +379,16 @@ func TestVeryNarrowTable(t *testing.T) {
 type fullDisk struct{}
 
 func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left") }
+
+type hinted struct{ error }
+
+func (hinted) Hint() string { return "do this" }
+
+func TestErrorWithAHint(t *testing.T) {
+	p, _, err := plain()
+	p.Error(fmt.Errorf("outer: %w", hinted{errors.New("inner")}), "detail")
+	equal(t, err.String(), "error: outer: inner\ndetail\ndo this\n")
+}
 
 func TestErr(t *testing.T) {
 	p := New(WithOutputs(fullDisk{}, fullDisk{}), WithEnv(nil))
