@@ -2,6 +2,12 @@
 
 The look my projects share, for Go command-line tools. The web version is [lein3000-ui](https://github.com/lein3000zzz/lein3000-ui).
 
+![The demo: a menu beside a spinning pixel gorilla, then printed pieces, questions and a full-screen app](assets/demo.gif)
+
+```sh
+go run ./cmd/demo
+```
+
 | Package | What it is | |
 | --- | --- | --- |
 | `lein` | Printed output: tables, bars, steps, errors | Ready |
@@ -202,5 +208,7 @@ You need [golangci-lint](https://golangci-lint.run) 2.14.
 go test ./...
 golangci-lint run
 ```
+
+The top of [cmd/demo/demo.tape](cmd/demo/demo.tape) says how to record the animation above again.
 
 Branch from `dev` and open the pull request against `dev`. Commits follow [Conventional Commits](https://www.conventionalcommits.org). `main` only gets releases.
