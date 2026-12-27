@@ -16,10 +16,11 @@ func TestDocument(t *testing.T) {
 	// Every name is listed, because a block with a typo in its fence is skipped.
 	want := []string{
 		"answered", "bar", "bar-plain", "box", "cancelled", "chip", "chip-live",
-		"code", "confirm", "error", "facts", "loading", "loading-plain",
+		"code", "confirm", "dialog", "error", "facts", "field", "frame",
+		"list-empty", "loading", "loading-plain",
 		"no-terminal", "notice", "password", "password-answered", "pick-one",
 		"pick-several", "steps", "steps-failed", "steps-plain", "table",
-		"table-narrow", "text", "text-invalid", "tree",
+		"table-current", "table-narrow", "tabs", "text", "text-invalid", "tree",
 	}
 	if got := slices.Sorted(maps.Keys(all)); !slices.Equal(got, want) {
 		t.Errorf("got examples %q, want %q", got, want)

@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/draw"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
@@ -14,6 +15,7 @@ type pick struct {
 	choices []string
 	chosen  []bool
 	at      int
+	page    int // How many choices fit.
 	several bool
 }
 
@@ -49,26 +51,21 @@ func (p *pick) update(msg tea.Msg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	switch key.String() {
-	case "up", "k", "ctrl+p":
-		p.at = (p.at + len(p.choices) - 1) % len(p.choices)
-	case "down", "j", "ctrl+n":
-		p.at = (p.at + 1) % len(p.choices)
-	case "home":
-		p.at = 0
-	case "end":
-		p.at = len(p.choices) - 1
 	case "space":
 		if p.several {
 			p.chosen[p.at] = !p.chosen[p.at]
 		}
 	case "enter":
 		return true, nil
+	default:
+		p.at, _ = draw.Move(key.String(), p.at, len(p.choices), p.page)
 	}
 	return false, nil
 }
 
 func (p *pick) view(t look.Theme, question string, columns, rows int) (string, *tea.Cursor) {
 	from, to := 0, len(p.choices)
+	p.page = len(p.choices)
 	keys := "↑↓ move  enter choose  esc cancel"
 	if p.several {
 		keys = "↑↓ move  space select  enter done  esc cancel"
@@ -76,8 +73,8 @@ func (p *pick) view(t look.Theme, question string, columns, rows int) (string, *
 	title := look.WrapHard(question, columns)
 	// An empty line and the keys take two rows.
 	if fit := max(1, rows-3-strings.Count(title, "\n")); rows > 0 && fit < len(p.choices) {
-		from = min(max(0, p.at-fit/2), len(p.choices)-fit)
-		to = from + fit
+		from, to = draw.Window(p.at, len(p.choices), fit)
+		p.page = fit
 		position := fmt.Sprintf("  %d of %d", p.at+1, len(p.choices))
 		keys = look.Cut(keys, columns-look.Width(position)) + position
 	}

@@ -8,10 +8,7 @@ import (
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
-const (
-	redrawEvery = 100 * time.Millisecond
-	frameEvery  = 300 * time.Millisecond
-)
+const redrawEvery = 100 * time.Millisecond
 
 // live is the part of the terminal that is redrawn in place. The cursor always
 // rests on the line below it, so a tool that is killed leaves a clean prompt and

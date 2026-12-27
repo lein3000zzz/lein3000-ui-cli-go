@@ -43,6 +43,7 @@ Colour never carries meaning alone. Every example here can be read without it.
 | `•` | A hidden character |
 | `┌` `┘` | The two corners of a box |
 | `─` `│` `├` `└` | Lines of a table or a tree |
+| `━` | The current tab |
 | `↑` `↓` | Arrow keys |
 | `…` | Cut short |
 
@@ -346,3 +347,80 @@ One dot for each character. Pasted text loses the line breaks at its end. If it 
 ```text password-answered
 Password?  hidden
 ```
+
+## Full-screen
+
+For an app that takes over the terminal and gives it back unchanged when it ends. The bar and the loading line look as they do when printed.
+
+### Frame
+
+Around every page: a title, a status on the right, and the keys at the bottom.
+
+```text frame
+Projects                                          3 projects
+────────────────────────────────────────────────────────────
+› my-service
+  search
+  billing
+
+
+↑↓ move  enter open  q quit
+```
+
+The title strong. The status, the line and the keys dim. The page between them fills the rest of the terminal, with one empty line above the keys. On a terminal too small for everything, the title and the keys stay longest.
+
+### List
+
+As in the frame above. `›` and its line in the accent, everything else as text. The arrows go round at both ends, and Page Up and Page Down stop there. An empty list says so, dim.
+
+```text list-empty
+  Nothing here.
+```
+
+### Table with a current row
+
+```text table-current
+  mode    nDCG@10  MRR@10
+  ───────────────────────
+› hybrid    0.812   0.774
+  dense     0.781   0.741
+  bm25      0.702   0.688
+```
+
+The printed table, moved two columns to the right. The current row is in the accent. The header stays while the rows scroll.
+
+### Tabs
+
+```text tabs
+Overview  Steps  Logs
+──────────━━━━━────────────────────────
+```
+
+The current name strong and the line under it heavy, in the accent. The rest dim. The line goes on to the edge. Tab and Shift+Tab switch, and go round.
+
+### Dialog
+
+In the middle of the page, instead of what was there.
+
+```text dialog
+┌
+  Delete my-service?
+  This can't be undone.
+
+  › Keep it    Delete
+                         ┘
+```
+
+A box with a strong title. The current choice is in the accent. The first choice is the one that does no harm. If the choices don't fit side by side, they go one under another.
+
+### Field
+
+```text field
+Name  my-service
+```
+
+The label strong while the field takes keys, dim while it doesn't. An example can stand in the empty field, dim. If the text won't do, the reason goes underneath in the error colour until the next key.
+
+### Long text
+
+Wrapped to the width, and hard if a word is longer than that. At the end it follows text that grows, such as a log. The position goes in the status of the frame, `1-20 of 240`, and only if not everything fits.

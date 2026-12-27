@@ -6,9 +6,9 @@ The look my projects share, for Go command-line tools. The web version is [lein3
 | --- | --- | --- |
 | `lein` | Printed output: tables, bars, steps, errors | Ready |
 | `lein/ask` | Questions: yes or no, pick from a list, text, passwords | Ready |
-| `lein/tui` | Styled parts for full-screen Bubble Tea apps | Not yet |
+| `lein/tui` | Styled pieces for full-screen Bubble Tea apps | Ready, but likely to change |
 
-[docs/terminal.md](docs/terminal.md) shows what each printed piece and question looks like, character by character. It isn't tied to Go, so a tool in another language can follow it too.
+[docs/terminal.md](docs/terminal.md) shows what everything looks like, character by character. It isn't tied to Go, so a tool in another language can follow it too.
 
 ## Printing
 
@@ -92,6 +92,28 @@ if err != nil {
 	os.Exit(1)      //        Use --arch instead.
 }
 ```
+
+## Full-screen apps
+
+```go
+import "github.com/lein3000zzz/lein3000-ui-cli-go/lein/tui"
+```
+
+An app is a normal [Bubble Tea](https://github.com/charmbracelet/bubbletea) v2 program. Its model keeps the pieces, hands them messages, and puts what they draw into a frame.
+
+| Piece | Make it with |
+| --- | --- |
+| Title, status and key hints around a page | `tui.Frame{Title: "Projects", Keys: tui.Keys("q", "quit")}` |
+| List | `tui.NewList("my-service", "search")` |
+| Table with a current row | `tui.NewTable(header, rows...)` |
+| Tabs | `tui.NewTabs("Overview", "Logs")` |
+| Dialog | `tui.NewDialog("Delete it?", "This can't be undone.", "Keep it", "Delete")` |
+| Text field | `tui.NewField("Name", "my-service")`, `tui.NewHiddenField("Password")` |
+| Long text | `tui.NewScroll(text)` |
+| Bar | `tui.Bar("Copying", done, total, columns)` |
+| Loading | `tui.NewLoading("Loading the model")` |
+
+Start it with `tea.NewProgram(model, tui.Options()...)`, so its colours match the rest of the tool. The [package documentation](lein/tui/tui.go) has a short example.
 
 ## Working on it
 
