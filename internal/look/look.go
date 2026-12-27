@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
@@ -73,7 +72,12 @@ func lookup(env []string, name string) string {
 }
 
 // Width returns how many columns s takes.
-func Width(s string) int { return lipgloss.Width(s) }
+func Width(s string) int { return ansi.StringWidth(s) }
+
+// Rows returns how many rows a line takes in a terminal this wide.
+func Rows(line string, columns int) int {
+	return strings.Count(ansi.Hardwrap(line, max(1, columns), true), "\n") + 1
+}
 
 // Cut shortens s to width columns, ending in "…" if anything is lost.
 func Cut(s string, width int) string { return ansi.Truncate(s, max(0, width), "…") }

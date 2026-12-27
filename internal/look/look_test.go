@@ -89,7 +89,7 @@ func TestDetectPlainOutput(t *testing.T) {
 
 func TestNestedStyles(t *testing.T) {
 	theme := NewTheme(colorprofile.ANSI256, AccentHue)
-	if got, want := theme.Dim("a "+theme.Strong("b")+" c"), "\x1b[2ma \x1b[1mb\x1b[m\x1b[2m c\x1b[m"; got != want {
+	if got, want := theme.Dim("a "+theme.Strong("b")+" c"), "\x1b[2ma \x1b[m\x1b[1;2mb\x1b[m\x1b[2m c\x1b[m"; got != want {
 		t.Errorf("bold inside faint: %q, want %q", got, want)
 	}
 	theme = NewTheme(colorprofile.ASCII, AccentHue)
@@ -104,13 +104,42 @@ func TestNestedStyles(t *testing.T) {
 	}
 }
 
+func TestStylesNeverLeak(t *testing.T) {
+	theme := NewTheme(colorprofile.TrueColor, AccentHue)
+	for _, tt := range []struct{ name, got, want string }{
+		{"ends in the style around it", theme.Dim("\x1b[31mfoo\x1b[2m"), "\x1b[2;31mfoo\x1b[m"},
+		{"an empty style", theme.Strong("\x1b[31m\x1b[1m\x1b[0m rest"), "\x1b[1m rest\x1b[m"},
+		{"bold ends by itself", theme.Dim("run \x1b[1mmake\x1b[22m now"), "\x1b[2mrun \x1b[m\x1b[1;2mmake\x1b[m\x1b[2m now\x1b[m"},
+		{"a colour ends by itself", theme.Error("\x1b[33ma\x1b[39mb"), "\x1b[33ma\x1b[m\x1b[38;2;218;55;58mb\x1b[m"},
+		{"over two lines", theme.Dim("\x1b[31ma\nb\x1b[mc"), "\x1b[2;31ma\x1b[m\n\x1b[2;31mb\x1b[m\x1b[2mc\x1b[m"},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, tt.got, tt.want)
+		}
+	}
+}
+
+func TestRows(t *testing.T) {
+	for _, tt := range []struct {
+		line          string
+		columns, want int
+	}{
+		{"", 10, 1}, {"0123456789", 10, 1}, {"01234567890", 10, 2}, {strings.Repeat("世", 35), 15, 5}, {strings.Repeat("世", 36), 15, 6},
+	} {
+		if got := Rows(tt.line, tt.columns); got != tt.want {
+			t.Errorf("%q takes %d rows of %d columns, want %d", tt.line, got, tt.columns, tt.want)
+		}
+	}
+}
+
 func TestTrimEnds(t *testing.T) {
 	for in, want := range map[string]string{
-		"a  \nb":           "a\nb",
-		"\x1b[2ma \x1b[m ": "\x1b[2ma\x1b[m",
-		" a":               " a",
-		"   ":              "",
-		"\x1b[2ma\x1b[m\n": "\x1b[2ma\x1b[m\n",
+		"a  \nb":            "a\nb",
+		"\x1b[2ma \x1b[m ":  "\x1b[2ma\x1b[m",
+		" a":                " a",
+		"   ":               "",
+		"a  \x1b[2m \x1b[m": "a",
+		"\x1b[2ma\x1b[m\n":  "\x1b[2ma\x1b[m\n",
 	} {
 		if got := TrimEnds(in); got != want {
 			t.Errorf("%q became %q, want %q", in, got, want)
@@ -149,7 +178,7 @@ func TestClean(t *testing.T) {
 		{"bytes that aren't UTF-8", "caf\xe9\x9b", "caf\ufffd\ufffd", "caf\ufffd\ufffd", "caf\ufffd\ufffd"},
 		{"broken colour", "a\x1b[38mb\x1b[38;5mc\x1b[38;2;1;2md\x1b[38;5;999me", "abcde", "abcde", "abcde"},
 		{"hidden, blinking, reversed", "\x1b[8ma\x1b[5mb\x1b[7mc", "abc", "abc", "abc"},
-		{"background", "\x1b[41;1ma\x1b[48;5;1;2mb", "\x1b[1ma\x1b[2mb\x1b[m", "\x1b[1ma\x1b[2mb\x1b[m", "ab"},
+		{"background", "\x1b[41;1ma\x1b[48;5;1;2mb", "\x1b[1ma\x1b[m\x1b[1;2mb\x1b[m", "\x1b[1ma\x1b[m\x1b[1;2mb\x1b[m", "ab"},
 		{"a reset for nothing", "a\x1b[0mb", "ab", "ab", "ab"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -184,6 +213,14 @@ func FuzzClean(f *testing.F) {
 			for _, got := range []string{theme.Fit(safe), theme.Dim(safe), Wrap(safe, 10)} {
 				if left := styleCode.ReplaceAllString(got, ""); strings.Contains(left, "\x1b") {
 					t.Fatalf("%v: %q kept a code in %q", profile, s, got)
+				}
+			}
+			for _, got := range []string{theme.Fit(s), theme.Fit(safe), theme.Dim(s), theme.ErrorStrong(safe)} {
+				for line := range strings.SplitSeq(got, "\n") {
+					codes := styleCode.FindAllString(line, -1)
+					if len(codes) > 0 && codes[len(codes)-1] != reset {
+						t.Fatalf("%v: a style is still on after %q", profile, line)
+					}
 				}
 			}
 			if left := ansi.Strip(theme.Fit(safe)); left != Plain(s) {

@@ -22,7 +22,7 @@ func (p *Printer) Error(err error, detail ...string) {
 		return
 	}
 	t := p.err.theme
-	lines := []string{t.ErrorStrong("error:") + " " + look.Block(strings.TrimRight(err.Error(), "\r\n"))}
+	lines := []string{t.ErrorStrong("error:") + " " + strings.TrimRight(look.Block(err.Error()), "\n")}
 	p.print(p.err, joinLines(append(lines, dimmed(t, detail)...)))
 }
 
@@ -30,7 +30,7 @@ func (p *Printer) Error(err error, detail ...string) {
 func Error(err error, detail ...string) { Default().Error(err, detail...) }
 
 func dimmed(t look.Theme, detail []string) []string {
-	text := strings.TrimRight(blocks(detail), "\r\n")
+	text := strings.TrimRight(blocks(detail), "\n")
 	if text == "" {
 		return nil
 	}
@@ -49,7 +49,7 @@ func blocks(texts []string) string {
 // Box prints the one thing that must not be missed, such as a key that is shown
 // once. Use it at most once in a command's output.
 func (p *Printer) Box(lines ...string) {
-	text := blocks(lines)
+	text := strings.TrimRight(blocks(lines), "\n")
 	columns, _ := p.out.size()
 	if p.out.terminal {
 		text = look.Wrap(text, max(1, columns-4))

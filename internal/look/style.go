@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -18,100 +17,123 @@ const reset = ansi.ResetStyle
 type Theme struct {
 	Profile colorprofile.Profile
 
-	// The codes that start each style, already reduced to the profile.
-	strong, dim, accent, failure, failureStrong string
+	accent, failure string // Colour codes, as in style.
 }
 
 // NewTheme returns the styles for an output that supports profile.
 func NewTheme(profile colorprofile.Profile, hue float64) Theme {
 	accent, failure := color.Color(Accent(hue)), color.Color(Error())
 	if profile == colorprofile.ANSI {
-		failure = lipgloss.BrightRed
+		failure = ansi.BrightRed
 		if hue == AccentHue {
-			accent = lipgloss.BrightBlue
+			accent = ansi.BrightBlue
 		}
 	}
-	start := func(style lipgloss.Style) string {
-		codes, _, _ := strings.Cut(style.Render("x"), "x")
-		return fit(codes, profile)
-	}
-	plain := lipgloss.NewStyle()
-	return Theme{
-		Profile:       profile,
-		strong:        start(plain.Bold(true)),
-		dim:           start(plain.Faint(true)),
-		accent:        start(plain.Foreground(accent)),
-		failure:       start(plain.Foreground(failure)),
-		failureStrong: start(plain.Foreground(failure).Bold(true)),
-	}
+	return Theme{Profile: profile, accent: foreground(accent, profile), failure: foreground(failure, profile)}
 }
 
 // Strong makes text bold.
-func (t Theme) Strong(s string) string { return t.render(t.strong, s) }
+func (t Theme) Strong(s string) string { return paint(s, style{bold: true}, t.Profile) }
 
 // Dim makes text faint.
-func (t Theme) Dim(s string) string { return t.render(t.dim, s) }
+func (t Theme) Dim(s string) string { return paint(s, style{faint: true}, t.Profile) }
 
 // Accent puts text in the accent.
-func (t Theme) Accent(s string) string { return t.render(t.accent, s) }
+func (t Theme) Accent(s string) string { return paint(s, style{color: t.accent}, t.Profile) }
 
 // Error puts text in the colour of errors.
-func (t Theme) Error(s string) string { return t.render(t.failure, s) }
+func (t Theme) Error(s string) string { return paint(s, style{color: t.failure}, t.Profile) }
 
 // ErrorStrong is Error in bold.
-func (t Theme) ErrorStrong(s string) string { return t.render(t.failureStrong, s) }
-
-func (t Theme) render(start, s string) string {
-	s = t.Fit(s)
-	if start == "" || s == "" {
-		return s
-	}
-	lines := strings.Split(s, "\n")
-	for i, line := range lines {
-		if line == "" {
-			continue
-		}
-		// A style inside this one ends with a reset, which ends this one too.
-		line = start + strings.ReplaceAll(line, reset, reset+start) + reset
-		lines[i] = strings.ReplaceAll(line, start+reset, "")
-	}
-	return strings.Join(lines, "\n")
+func (t Theme) ErrorStrong(s string) string {
+	return paint(s, style{bold: true, color: t.failure}, t.Profile)
 }
 
 // Fit reduces the styling in s to what the output can show.
-func (t Theme) Fit(s string) string { return fit(s, t.Profile) }
+func (t Theme) Fit(s string) string { return paint(s, style{}, t.Profile) }
+
+// style is everything text here can look like.
+type style struct {
+	bold, faint bool
+	color       string // The numbers of the code that sets it, or empty.
+}
+
+// start returns the code that turns the style on.
+func (s style) start() string {
+	var codes []string
+	if s.bold {
+		codes = append(codes, "1")
+	}
+	if s.faint {
+		codes = append(codes, "2")
+	}
+	if s.color != "" {
+		codes = append(codes, s.color)
+	}
+	return "\x1b[" + strings.Join(codes, ";") + "m"
+}
 
 var styleCode = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
 
-func fit(s string, profile colorprofile.Profile) string {
-	if !strings.Contains(s, "\x1b") {
+// paint puts a style around text that may have styles of its own, which add to
+// it. Every line starts and ends without any style, so nothing can leak.
+func paint(s string, around style, profile colorprofile.Profile) string {
+	if around == (style{}) && !strings.Contains(s, "\x1b") {
 		return s
 	}
-	styled := false
-	return styleCode.ReplaceAllStringFunc(s, func(seq string) string {
-		ends, starts := reduce(seq, profile)
-		out := ""
-		// With its colour gone, a style may leave a reset that ends nothing, or
-		// worse, the style around it.
-		if ends && styled {
-			out, styled = reset, false
+	if profile <= colorprofile.NoTTY {
+		return styleCode.ReplaceAllString(s, "")
+	}
+	var b strings.Builder
+	var own, on style
+	change := func(to style) {
+		if on == to {
+			return
 		}
-		if starts != "" {
-			out, styled = out+"\x1b["+starts+"m", true
+		if on != (style{}) {
+			b.WriteString(reset)
 		}
-		return out
-	})
+		if to != (style{}) {
+			b.WriteString(to.start())
+		}
+		on = to
+	}
+	write := func(text string) {
+		for i, line := range strings.Split(text, "\n") {
+			if i > 0 {
+				change(style{})
+				b.WriteByte('\n')
+			}
+			if line == "" {
+				continue
+			}
+			want := style{bold: around.bold || own.bold, faint: around.faint || own.faint, color: own.color}
+			if want.color == "" {
+				want.color = around.color
+			}
+			change(want)
+			b.WriteString(line)
+		}
+	}
+	for s != "" {
+		at := styleCode.FindStringIndex(s)
+		if at == nil {
+			break
+		}
+		write(s[:at[0]])
+		own = own.apply(s[at[0]+2:at[1]-1], profile)
+		s = s[at[1]:]
+	}
+	write(s)
+	change(style{})
+	return b.String()
 }
 
-// reduce reads one style code and keeps bold, faint and the colour of the text,
-// as far as profile can show them. It reports whether the code resets first,
-// and what it sets then. A broken code sets nothing from where it breaks.
-func reduce(seq string, profile colorprofile.Profile) (ends bool, starts string) {
-	if profile <= colorprofile.NoTTY {
-		return false, ""
-	}
+// apply reads the numbers of one style code. It knows bold, faint and the colour
+// of the text, and skips the rest. A broken code counts up to where it breaks.
+func (s style) apply(code string, profile colorprofile.Profile) style {
 	var numbers []int
-	for part := range strings.SplitSeq(seq[2:len(seq)-1], ";") {
+	for part := range strings.SplitSeq(code, ";") {
 		n := 0
 		if part != "" {
 			var err error
@@ -121,38 +143,34 @@ func reduce(seq string, profile colorprofile.Profile) (ends bool, starts string)
 		}
 		numbers = append(numbers, n)
 	}
-	var keep []string
-	add := func(c color.Color) {
-		if code := foreground(c, profile); code != "" {
-			keep = append(keep, code)
-		}
-	}
 	for i := 0; i < len(numbers); i++ {
 		switch n := numbers[i]; {
 		case n == 0:
-			ends, keep = true, nil
-		case n == 1, n == 2, n == 22:
-			keep = append(keep, strconv.Itoa(n))
+			s = style{}
+		case n == 1:
+			s.bold = true
+		case n == 2:
+			s.faint = true
+		case n == 22:
+			s.bold, s.faint = false, false
 		case n == 39:
-			if profile >= colorprofile.ANSI {
-				keep = append(keep, "39")
-			}
+			s.color = ""
 		case n >= 30 && n <= 37:
-			add(ansi.BasicColor(n - 30))
+			s.color = foreground(ansi.BasicColor(n-30), profile)
 		case n >= 90 && n <= 97:
-			add(ansi.BasicColor(n - 90 + 8))
+			s.color = foreground(ansi.BasicColor(n-90+8), profile)
 		case n == 38, n == 48, n == 58: // Text, background and underline.
 			c, used := extended(numbers[i+1:])
 			if c == nil {
-				return ends, strings.Join(keep, ";")
+				return s
 			}
 			if n == 38 {
-				add(c)
+				s.color = foreground(c, profile)
 			}
 			i += used
 		}
 	}
-	return ends, strings.Join(keep, ";")
+	return s
 }
 
 // extended reads the numbers of a colour after 38: 5;N or 2;R;G;B.
@@ -177,6 +195,8 @@ func extended(n []int) (c color.Color, used int) {
 	return color.RGBA{R: uint8(n[1]), G: uint8(n[2]), B: uint8(n[3]), A: 255}, size
 }
 
+// foreground returns the numbers of the code for a text colour, as near as
+// profile gets, or nothing if it has no colours.
 func foreground(c color.Color, profile colorprofile.Profile) string {
 	switch c := profile.Convert(c).(type) {
 	case nil:

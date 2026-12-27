@@ -1,6 +1,7 @@
 package look
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -36,7 +37,6 @@ func clean(s string, keepStyle bool, tab string) string {
 		return s
 	}
 	var b strings.Builder
-	styled := false
 	var state byte
 	for rest := s; rest != ""; {
 		seq, _, n, next := ansi.DecodeSequence(rest, state, nil)
@@ -47,17 +47,8 @@ func clean(s string, keepStyle bool, tab string) string {
 		case seq == "\t":
 			b.WriteString(tab)
 		case strings.HasPrefix(seq, "\x1b"):
-			if !keepStyle || styleCode.FindString(seq) != seq {
-				continue
-			}
-			ends, starts := reduce(seq, colorprofile.TrueColor)
-			if ends && styled {
-				b.WriteString(reset)
-				styled = false
-			}
-			if starts != "" {
-				b.WriteString("\x1b[" + starts + "m")
-				styled = true
+			if keepStyle && styleCode.FindString(seq) == seq {
+				b.WriteString(seq)
 			}
 		default:
 			b.WriteString(strings.Map(func(r rune) rune {
@@ -68,10 +59,7 @@ func clean(s string, keepStyle bool, tab string) string {
 			}, seq))
 		}
 	}
-	if styled {
-		b.WriteString(reset)
-	}
-	return b.String()
+	return paint(b.String(), style{}, colorprofile.TrueColor)
 }
 
 // unsafe reports whether r controls the terminal, or reorders the text around it.
@@ -79,7 +67,10 @@ func unsafe(r rune) bool {
 	return unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
 }
 
+var lastCode = regexp.MustCompile(`\x1b\[[0-9;:]*m$`)
+
 // TrimEnds takes the spaces off the end of every line, also from inside a style.
+// The text has to come from this package, where a reset ends every style.
 func TrimEnds(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
@@ -89,6 +80,8 @@ func TrimEnds(s string) string {
 				rest, styled = cut, true
 			} else if cut, ok := strings.CutSuffix(rest, " "); ok {
 				rest = cut
+			} else if at := lastCode.FindStringIndex(rest); at != nil {
+				rest, styled = rest[:at[0]], false // It has nothing left to style.
 			} else {
 				break
 			}

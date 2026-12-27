@@ -80,7 +80,7 @@ func (p *Printer) erase() string {
 	// A terminal made narrower since has wrapped the lines.
 	up := 0
 	for _, line := range p.live.shown {
-		up += max(1, (look.Width(line)+columns-1)/columns)
+		up += look.Rows(line, columns)
 	}
 	if rows > 1 {
 		up = min(up, rows-1)
