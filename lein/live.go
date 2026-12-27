@@ -32,7 +32,7 @@ type region interface {
 // add puts r on screen under the others.
 func (p *Printer) add(r region) {
 	p.live.regions = append(p.live.regions, r)
-	p.write(p.err, p.redraw())
+	p.write(p.err, p.endLine()+p.redraw())
 	if p.live.stop != nil {
 		return
 	}
@@ -92,7 +92,7 @@ func (p *Printer) erase() string {
 
 // redraw returns what brings the lines up to date, or nothing if they are.
 func (p *Printer) redraw() string {
-	if len(p.live.regions) == 0 {
+	if len(p.live.regions) == 0 || p.held {
 		return ""
 	}
 	now := time.Now()

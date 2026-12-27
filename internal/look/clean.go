@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -62,6 +63,13 @@ func clean(s string, keepStyle bool, tab string) string {
 	return paint(b.String(), style{}, colorprofile.TrueColor)
 }
 
+// Safe reports whether s is text without anything hidden: valid UTF-8, and
+// nothing that cleaning would change. "�" doesn't count, as it stands for a
+// character that got lost.
+func Safe(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return unsafe(r) || r == utf8.RuneError })
+}
+
 // unsafe reports whether r controls the terminal, or reorders the text around it.
 func unsafe(r rune) bool {
 	return unicode.IsControl(r) || r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
@@ -92,6 +100,13 @@ func TrimEnds(s string) string {
 		lines[i] = rest
 	}
 	return strings.Join(lines, "\n")
+}
+
+// WrapHard is Wrap, but breaks a word that doesn't fit by itself. A style that
+// runs over several lines ends and starts again on each, so they can be shown
+// apart.
+func WrapHard(s string, width int) string {
+	return paint(ansi.Wrap(s, max(1, width), ""), style{}, colorprofile.TrueColor)
 }
 
 // Wrap breaks lines at spaces so they fit in width. A longer word gets a line of

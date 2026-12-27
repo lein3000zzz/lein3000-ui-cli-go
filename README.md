@@ -5,7 +5,7 @@ The look my projects share, for Go command-line tools. The web version is [lein3
 | Package | What it is | |
 | --- | --- | --- |
 | `lein` | Printed output: tables, bars, steps, errors | Ready |
-| `lein/ask` | Questions: yes or no, pick from a list, text, passwords | Not yet |
+| `lein/ask` | Questions: yes or no, pick from a list, text, passwords | Ready |
 | `lein/tui` | Styled parts for full-screen Bubble Tea apps | Not yet |
 
 [docs/terminal.md](docs/terminal.md) shows what each printed piece and question looks like, character by character. It isn't tied to Go, so a tool in another language can follow it too.
@@ -53,6 +53,44 @@ For another accent, first thing in `main`:
 
 ```go
 lein.SetDefault(lein.New(lein.WithAccentHue(150)))
+```
+
+## Asking
+
+```go
+import "github.com/lein3000zzz/lein3000-ui-cli-go/lein/ask"
+```
+
+| Question | Call |
+| --- | --- |
+| Yes or no | `yes, err := ask.Confirm("Delete the old index?")` |
+| Pick one | `i, err := ask.PickOne("Which architecture?", names)` |
+| Pick several | `chosen, err := ask.PickSeveral("Which languages?", names)` |
+| Text | `name, err := ask.Text("Project name?", ask.WithDefault("my-service"))` |
+| Password | `password, err := ask.Password("Password?")` |
+
+The lists return positions in `names`. Options go at the end:
+
+| Option | For | What it does |
+| --- | --- | --- |
+| `WithFlag("--arch")` | All | Names the flag to use when there is no terminal |
+| `WithYes()` | Confirm | Enter means yes |
+| `WithChosen(0, 2)` | Lists | What is chosen at the start |
+| `WithDefault("x")` | Text | What Enter answers in an empty field |
+| `WithOptional()` | Text, password | Allows an empty answer, if there is no default |
+| `WithCheck(check)` | Text, password | Refuses an answer and shows why |
+
+Two errors matter:
+
+```go
+i, err := ask.PickOne("Which architecture?", names, ask.WithFlag("--arch"))
+if errors.Is(err, ask.ErrCancelled) {
+	os.Exit(130) // Escape or Ctrl+C. After SIGTERM it is ask.ErrTerminated, and 143.
+}
+if err != nil {
+	lein.Error(err) // In CI: can't ask "Which architecture?" without a terminal
+	os.Exit(1)      //        Use --arch instead.
+}
 ```
 
 ## Working on it

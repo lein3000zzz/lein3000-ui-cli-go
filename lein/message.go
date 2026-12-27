@@ -1,6 +1,8 @@
 package lein
 
 import (
+	"errors"
+	"slices"
 	"strings"
 
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
@@ -17,12 +19,19 @@ func Notice(title string, detail ...string) { Default().Notice(title, detail...)
 
 // Error says what went wrong, then in detail what to do about it. It doesn't
 // end the program. A nil error prints nothing.
+//
+// An error that knows what to do about itself has a method Hint() string. The
+// hint is printed after the detail.
 func (p *Printer) Error(err error, detail ...string) {
 	if err == nil {
 		return
 	}
 	t := p.err.theme
 	lines := []string{t.ErrorStrong("error:") + " " + strings.TrimRight(look.Block(err.Error()), "\n")}
+	var h interface{ Hint() string }
+	if errors.As(err, &h) && h.Hint() != "" {
+		detail = append(slices.Clone(detail), h.Hint())
+	}
 	p.print(p.err, joinLines(append(lines, dimmed(t, detail)...)))
 }
 

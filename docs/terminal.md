@@ -276,13 +276,17 @@ Once answered, a question shrinks to one line: the question dim, the answer as t
 Which architecture?  Hexagonal
 ```
 
-Escape and Ctrl+C both cancel. The question shrinks the same way, and the tool stops with exit code 130.
+Escape and Ctrl+C both cancel, on any keyboard layout. The question shrinks the same way, and the tool stops with exit code 130. After SIGTERM it looks the same, and the exit code is 143.
 
 ```text cancelled
 Which architecture?  cancelled
 ```
 
-Lists start on the first choice unless the tool names another. The arrows go round at both ends. A list taller than the terminal scrolls, and the key hints end with the position: `7 of 40`.
+Lists start on the first choice unless the tool names another. The arrows go round at both ends. A list taller than the terminal scrolls, and the key hints end with the position: `7 of 40`. On a narrow terminal the hints are cut, not the position.
+
+A question too long for one line wraps. What goes after it, such as `[y/N]`, always shows.
+
+What other parts of the tool print while a question is open shows after the answer. Keys typed ahead are not kept for the next question, so that none of them can answer it by accident.
 
 ### Yes or no
 
@@ -290,7 +294,7 @@ Lists start on the first choice unless the tool names another. The arrows go rou
 Delete the old index? [y/N]
 ```
 
-The question strong, the choices dim. `y` and `n` answer at once, and Enter picks the capital one. Anything that can't be undone starts on no. The answered line says `yes` or `no`.
+The question strong, the choices dim. `y` and `n` answer at once, and Enter picks the capital one. Only those two Latin letters count, because on another keyboard layout the same key can mean the opposite. Anything that can't be undone starts on no. The answered line says `yes` or `no`.
 
 ### Pick one
 
@@ -324,7 +328,7 @@ Which languages?
 Project name? my-service
 ```
 
-The question strong. If there is a default, it stands in the empty field, dim, and Enter takes it. If the answer won't do, the reason goes underneath in the error colour and the question stays open.
+The question strong. If there is a default, it stands in the empty field, dim, and Enter takes it. Without one, an empty answer isn't accepted unless the tool allows it, and then the answered line says `none`. If the answer won't do, the reason goes underneath in the error colour until the next key, and the question stays open.
 
 ```text text-invalid
 Project name? My Service
@@ -337,7 +341,7 @@ Use lowercase letters, digits and dashes.
 Password? ••••••••
 ```
 
-One dot for each character. Once answered, the dots are gone too.
+One dot for each character. Pasted text loses the line breaks at its end. If it has any other control character it is refused, because dots would hide a change. Once answered, the dots are gone too.
 
 ```text password-answered
 Password?  hidden

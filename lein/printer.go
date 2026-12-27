@@ -5,9 +5,11 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/bridge"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/look"
 )
 
@@ -21,10 +23,20 @@ import (
 type Printer struct {
 	out, err *sink
 	hue      float64
+	env      []string
 
 	mu       sync.Mutex
 	writeErr error
 	live     live
+	midLine  bool // The terminal has a line that isn't ended yet.
+	held     bool // A question is open, so nothing is written.
+	kept     []kept
+}
+
+// kept is something printed while a question was open.
+type kept struct {
+	to   *sink
+	text string
 }
 
 // An Option changes a Printer made by New.
@@ -63,6 +75,7 @@ func New(options ...Option) *Printer {
 		out: newSink(c.out, c.env, c.hue),
 		err: newSink(c.err, c.env, c.hue),
 		hue: c.hue,
+		env: c.env,
 	}
 }
 
@@ -80,6 +93,43 @@ func Default() *Printer {
 // SetDefault replaces the Printer behind the functions of this package. Call it
 // first thing in main.
 func SetDefault(p *Printer) { standard.Store(p) }
+
+func init() {
+	bridge.Open = func() bridge.Screen {
+		p := Default()
+		return bridge.Screen{W: p.err.w, Env: p.env, Theme: p.err.theme, Terminal: p.err.terminal, Hold: p.hold}
+	}
+}
+
+func (p *Printer) hold() (release func(), ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.held {
+		return nil, false
+	}
+	p.write(p.err, p.erase()+p.endLine())
+	p.held = true
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.held = false
+		for _, k := range p.kept {
+			p.write(k.to, k.text)
+		}
+		p.kept = nil
+		p.write(p.err, p.redraw())
+	}, true
+}
+
+// endLine returns what ends a line that a tool printed only the start of, so
+// that what is redrawn next doesn't wipe it.
+func (p *Printer) endLine() string {
+	if !p.midLine {
+		return ""
+	}
+	p.midLine = false
+	return "\n"
+}
 
 // AccentColor returns the accent, for styling something of your own.
 func (p *Printer) AccentColor() color.Color { return look.Accent(p.hue) }
@@ -119,6 +169,7 @@ func (p *Printer) print(to *sink, s string) {
 	s = to.theme.Fit(s)
 	if to.terminal && s != "" {
 		// One write, so that nothing flickers.
+		p.midLine = !strings.HasSuffix(s, "\n")
 		s = p.erase() + s + p.redraw()
 	}
 	p.write(to, s)
@@ -126,6 +177,10 @@ func (p *Printer) print(to *sink, s string) {
 
 func (p *Printer) write(to *sink, s string) {
 	if s == "" {
+		return
+	}
+	if p.held {
+		p.kept = append(p.kept, kept{to, s})
 		return
 	}
 	if _, err := io.WriteString(to.w, s); err != nil && to == p.out && p.writeErr == nil {
