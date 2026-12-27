@@ -38,6 +38,9 @@ func press(m *model, keys string) {
 		} else {
 			r := []rune(keys)[0]
 			key = tea.KeyPressMsg{Code: r, Text: string(r)}
+			if r == '_' {
+				key = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+			}
 			keys = keys[len(string(r)):]
 		}
 		send(m, key)
@@ -51,6 +54,12 @@ func send(m *model, msg tea.Msg) {
 			m.Update(back)
 		}
 	}
+}
+
+func atLeast(n int, chosen ...int) *pick {
+	p := newPick([]string{"a", "b", "c"}, chosen, true)
+	p.least = n
+	return p
 }
 
 func open(question string, p prompt) *model {
@@ -153,6 +162,8 @@ func TestAnswers(t *testing.T) {
 		{"starts on the chosen one", newPick(abc, []int{9, 2, 1}, false), "<enter>", "c"},
 		{"none of several", newPick(abc, nil, true), "<enter>", "none"},
 		{"some of several", newPick(abc, []int{2, 0}, true), "<enter>", "a, c"},
+		{"too few", atLeast(2, 0), "<enter>", ""},
+		{"too few, then enough", atLeast(2, 0), "<enter><down>_<enter>", "a, b"},
 		{"text", newText(config{}, false), " my name <enter>", "my name"},
 		{"edited", newText(config{}, false), "ac<left>b<back>b<enter>", "abc"},
 		{"empty", newText(config{}, false), "<enter>", ""},
@@ -346,6 +357,9 @@ func TestWithoutATerminal(t *testing.T) {
 	lein.SetDefault(lein.New(lein.WithOutputs(io.Discard, &out), lein.WithEnv(nil)))
 
 	_, err := PickOne("Which architecture?", []string{"a"}, WithFlag("--arch"))
+	if CanAsk() {
+		t.Error("says it can ask")
+	}
 	var none *NoTerminalError
 	if !errors.As(err, &none) || none.Flag != "--arch" {
 		t.Fatalf("got %v", err)
@@ -364,8 +378,42 @@ func TestWithoutATerminal(t *testing.T) {
 
 func TestNothingToChooseFrom(t *testing.T) {
 	session(t, "\r")
+	if !CanAsk() {
+		t.Error("says it can't ask")
+	}
 	if _, err := PickOne("Which?", nil); err == nil {
 		t.Error("no error")
+	}
+}
+
+func TestAtLeast(t *testing.T) {
+	p := newPick([]string{"Go", "TypeScript"}, nil, true)
+	p.least = 1
+	m := open("Which languages?", p)
+	press(m, "<enter>")
+	equal(t, m.View().Content, examples.Get(t, "pick-refused"))
+	press(m, "<down>")
+	if strings.Contains(m.View().Content, "Choose") {
+		t.Error("the reason is still there after the next key")
+	}
+	// The reason takes a row of its own from a long list.
+	long := newPick(strings.Split("abcdefghij", ""), nil, true)
+	long.least = 1
+	m = open("Q?", long)
+	m.rows = 7
+	press(m, "<enter>")
+	if got := strings.Count(m.View().Content, "\n") + 1; got > 7 {
+		t.Errorf("%d rows in a terminal of 7", got)
+	}
+
+	// Never more than there are.
+	session(t, " \r")
+	if got, err := PickSeveral("Q?", []string{"a"}, WithAtLeast(5)); err != nil || len(got) != 1 {
+		t.Errorf("got %v, %v", got, err)
+	}
+	session(t, "\r \r")
+	if got, err := PickSeveral("Q?", []string{"a", "b"}, WithAtLeast(1)); err != nil || !slices.Equal(got, []int{0}) {
+		t.Errorf("got %v, %v", got, err)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/creack/pty"
 
+	"github.com/lein3000zzz/lein3000-ui-cli-go/internal/input"
 	"github.com/lein3000zzz/lein3000-ui-cli-go/lein"
 )
 
@@ -58,7 +59,7 @@ func newDesk(t *testing.T) *desk {
 	}()
 
 	beforePrinter, beforeInput := lein.Default(), stdin
-	stdin = terminal{inside}
+	stdin = input.Terminal{File: inside}
 	beforeCheck := inputIsTerminal
 	inputIsTerminal = func([]string) bool { return true }
 	env := []string{"TERM=xterm-256color"}

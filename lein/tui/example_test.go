@@ -22,8 +22,10 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.columns, a.rows = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		switch msg.String() {
-		case "q", "ctrl+c":
+		case "q":
 			return a, tea.Quit
+		case "ctrl+c":
+			return a, tea.Interrupt
 		}
 		a.list.Update(msg)
 	}
@@ -39,8 +41,6 @@ func (a *app) View() tea.View {
 // A whole app: a list in a frame.
 func Example() {
 	a := &app{list: tui.NewList("my-service", "search", "billing")}
-	if _, err := tea.NewProgram(a, tui.Options()...).Run(); err != nil {
-		lein.Error(err)
-		os.Exit(1)
-	}
+	_, err := tui.Run(a)
+	os.Exit(lein.Report(err))
 }

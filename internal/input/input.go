@@ -3,6 +3,8 @@ package input
 
 import (
 	"errors"
+	"io"
+	"os"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -43,4 +45,19 @@ func View(field *textinput.Model, hidden bool, width int) (text string, cursor i
 		return "", 0
 	}
 	return strings.TrimRight(field.View(), " "), cursor
+}
+
+// ErrGone means the terminal closed.
+var ErrGone = errors.New("the terminal is gone")
+
+// Terminal is an input that fails when it closes. An end of input is normal to
+// Bubble Tea, which would wait for more forever.
+type Terminal struct{ *os.File }
+
+func (t Terminal) Read(b []byte) (int, error) {
+	n, err := t.File.Read(b)
+	if errors.Is(err, io.EOF) {
+		err = ErrGone
+	}
+	return n, err
 }

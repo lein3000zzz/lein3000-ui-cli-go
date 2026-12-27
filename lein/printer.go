@@ -98,7 +98,7 @@ func init() {
 	bridge.Open = func() bridge.Screen {
 		p := Default()
 		return bridge.Screen{
-			Full: p.out.w, FullTheme: p.out.theme,
+			Full: p.out.w, FullTheme: p.out.theme, FullTerminal: p.out.terminal,
 			W: p.err.w, Env: p.env, Theme: p.err.theme, Terminal: p.err.terminal, Hold: p.hold,
 		}
 	}

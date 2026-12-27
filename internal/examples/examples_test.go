@@ -19,7 +19,7 @@ func TestDocument(t *testing.T) {
 		"code", "confirm", "dialog", "error", "facts", "field", "frame",
 		"list-empty", "loading", "loading-plain",
 		"no-terminal", "notice", "password", "password-answered", "pick-one",
-		"pick-several", "steps", "steps-failed", "steps-plain", "table",
+		"pick-refused", "pick-several", "steps", "steps-failed", "steps-plain", "table",
 		"table-current", "table-narrow", "tabs", "text", "text-invalid", "tree",
 	}
 	if got := slices.Sorted(maps.Keys(all)); !slices.Equal(got, want) {

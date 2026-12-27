@@ -22,7 +22,7 @@ import (
 func theme() look.Theme { return bridge.Open().FullTheme }
 
 // Options returns what a program needs to show the same colours as the rest of
-// the tool.
+// the tool. Run already uses them.
 func Options() []tea.ProgramOption {
 	s := bridge.Open()
 	return []tea.ProgramOption{
