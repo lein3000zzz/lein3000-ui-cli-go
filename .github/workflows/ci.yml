@@ -27,11 +27,12 @@ jobs:
           version: v2.14.0
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # The oldest version go.mod allows, and the newest.
         go: ["1.26.x", stable]
     steps:
