@@ -212,3 +212,7 @@ golangci-lint run
 The top of [cmd/demo/demo.tape](cmd/demo/demo.tape) says how to record the animation above again.
 
 Branch from `dev` and open the pull request against `dev`. Commits follow [Conventional Commits](https://www.conventionalcommits.org). `main` only gets releases.
+
+## Licence
+
+[MIT](LICENSE)
